@@ -1,0 +1,31 @@
+# Environment secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+!backend/.env.example
+!frontend/.env.example
+
+# Firebase service account credentials
+**/*firebase*.json
+**/*service-account*.json
+**/*serviceAccount*.json
+**/credentials/
+
+# Local application data and Python artifacts
+backend/studyai-local.json
+backend/*.json.tmp
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.pytest_cache/**
+.venv/
+**/.venv/
+backend/.venv/
+
+# Frontend build and dependencies
+frontend/node_modules/
+frontend/dist/

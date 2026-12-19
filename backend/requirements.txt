@@ -1,0 +1,11 @@
+flask
+flask-cors
+firebase-admin
+groq
+google-genai
+gunicorn
+pypdf
+python-docx
+pyjwt
+python-dotenv
+pytest

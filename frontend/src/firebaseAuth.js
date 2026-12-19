@@ -1,0 +1,28 @@
+import { getApp, getApps, initializeApp } from 'firebase/app'
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth'
+
+const config = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+}
+
+function getFirebaseAuth() {
+  if (Object.values(config).some((value) => !value)) {
+    throw new Error('Google sign-in is not configured for this app yet.')
+  }
+  const app = getApps().length ? getApp() : initializeApp(config)
+  return getAuth(app)
+}
+
+export async function signInWithGoogle() {
+  const auth = getFirebaseAuth()
+  const result = await signInWithPopup(auth, new GoogleAuthProvider())
+  return { idToken: await result.user.getIdToken() }
+}
+
+export async function signOutGoogle() {
+  if (!getApps().length) return
+  await signOut(getAuth(getApp()))
+}
