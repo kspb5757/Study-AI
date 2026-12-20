@@ -6,9 +6,11 @@ from flask_cors import CORS
 from config import Config
 from routes.analytics import analytics_bp
 from routes.auth import auth_bp
+from routes.exam import exam_bp
 from routes.materials import materials_bp
 from routes.quiz import quiz_bp
 from routes.schedule import schedule_bp
+from routes.tutor import tutor_bp
 from services.db import create_db
 
 
@@ -40,6 +42,8 @@ def create_app(config_object=None):
     app.register_blueprint(materials_bp)
     app.register_blueprint(quiz_bp)
     app.register_blueprint(schedule_bp)
+    app.register_blueprint(tutor_bp)
+    app.register_blueprint(exam_bp)
     app.register_blueprint(analytics_bp)
 
     @app.get("/api/health")

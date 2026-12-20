@@ -1,0 +1,24 @@
+.voice-page { display: flex; flex-direction: column; gap: 20px; }
+.voice-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; padding: 18px; border: 1px solid var(--rule); background: var(--paper); }
+.voice-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.voice-mic-button { min-width: 170px; }
+.voice-mic-button.is-listening { background: var(--margin-red); border-color: var(--margin-red); color: var(--paper); }
+.voice-notice { padding: 12px 14px; border: 1px solid var(--rule); border-left: 3px solid var(--highlight); background: #fffdf2; font-size: 13px; line-height: 1.5; color: var(--ink); }
+.voice-status { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 14px; border: 1px solid var(--rule); background: #f9fafe; font-size: 12px; color: var(--ink); }
+.voice-status strong { font-weight: 700; }
+.voice-live-interim { padding: 10px 14px; border: 1px dashed var(--pencil); background: var(--paper); font-family: var(--font-study); font-style: italic; font-size: 14px; color: var(--pencil); }
+.voice-transcript { display: flex; flex-direction: column; gap: 14px; min-height: 240px; padding: 18px; border: 1px solid var(--rule); background: var(--paper); }
+.voice-turn { display: flex; flex-direction: column; gap: 8px; }
+.voice-bubble { max-width: 72ch; padding: 12px 15px; border: 1px solid var(--rule); border-radius: var(--radius); }
+.voice-bubble.is-user { align-self: flex-end; background: var(--ink); color: var(--paper); border-color: var(--ink); font-size: 14px; }
+.voice-bubble.is-assistant { align-self: flex-start; width: 100%; border-left: 2px solid var(--ink); font-family: var(--font-study); font-size: 15px; line-height: 1.65; }
+.voice-bubble.is-ungrounded { border-left-color: var(--margin-red); }
+.voice-bubble p { margin: 0; }
+.voice-bubble-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; font-family: var(--font-ui); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--pencil); }
+.voice-typed-form { display: flex; gap: 10px; align-items: stretch; }
+.voice-typed-form input { flex: 1; min-height: 46px; padding: 0 14px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--paper); color: var(--ink); font-size: 14px; }
+.tutor-mic-button { min-width: 88px; }
+.tutor-mic-button.is-listening { background: var(--margin-red); border-color: var(--margin-red); color: var(--paper); }
+@media (max-width: 680px) {
+  .voice-typed-form { flex-direction: column; }
+}

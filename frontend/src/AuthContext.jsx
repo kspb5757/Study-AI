@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { getMe, googleLogin as googleLoginRequest, login as loginRequest, register as registerRequest } from './api.js'
+import { getMe, googleLogin as googleLoginRequest, login as loginRequest, register as registerRequest, updateMe } from './api.js'
 
 const AuthContext = createContext(null)
 export const googleSignInConfigured = Boolean(
@@ -20,7 +20,11 @@ export function AuthProvider({ children }) {
     const token = localStorage.getItem('studyai_token')
     if (!token) { setLoading(false); return }
     try { setUser(JSON.parse(localStorage.getItem('studyai_user') || 'null')) } catch { /* no cached profile */ }
-    getMe().then(({ user: currentUser }) => { setUser(currentUser); setConnectionError('') }).catch((error) => {
+    getMe().then(({ user: currentUser }) => {
+      localStorage.setItem('studyai_user', JSON.stringify(currentUser))
+      setUser(currentUser)
+      setConnectionError('')
+    }).catch((error) => {
       if (error.message?.startsWith('Cannot reach the server')) setConnectionError(error.message)
       else { localStorage.removeItem('studyai_token'); localStorage.removeItem('studyai_user'); setUser(null) }
     }).finally(() => setLoading(false))
@@ -55,6 +59,13 @@ export function AuthProvider({ children }) {
     }
   }
 
+  async function setLearningMode(mode) {
+    const { user: updatedUser } = await updateMe({ learningMode: mode })
+    localStorage.setItem('studyai_user', JSON.stringify(updatedUser))
+    setUser(updatedUser)
+    return updatedUser
+  }
+
   function logout() {
     import('./firebaseAuth.js').then(({ signOutGoogle }) => signOutGoogle()).catch(() => {})
     localStorage.removeItem('studyai_token')
@@ -63,7 +74,7 @@ export function AuthProvider({ children }) {
     setConnectionError('')
   }
 
-  return <AuthContext.Provider value={{ user, loading, connectionError, retryConnection, login: (data) => authenticate(loginRequest, data), register: (data) => authenticate(registerRequest, data), loginWithGoogle, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, learningMode: user?.learningMode || 'beginner', setLearningMode, loading, connectionError, retryConnection, login: (data) => authenticate(loginRequest, data), register: (data) => authenticate(registerRequest, data), loginWithGoogle, logout }}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {

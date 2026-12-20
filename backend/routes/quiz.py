@@ -4,10 +4,11 @@ import re
 from flask import Blueprint, g, jsonify, request
 
 from routes.auth import login_required
-from routes.materials import create_summary
+from routes.materials import create_summary, persist_summary, resolve_mode
 from services.groq_service import AIError, AIRateLimitError, build_context, call_groq_json
 from services.db import get_db
-from services.extractor import chunk_text
+from services.materials_store import full_text, get_chunks
+from services.modes import DEFAULT_MODE, mode_instructions, quiz_mode_instructions
 from utils import utc_now
 
 quiz_bp = Blueprint("quiz", __name__, url_prefix="/api/quiz")
@@ -23,6 +24,7 @@ def public_quiz(quiz):
     return {
         "quizId": quiz["id"],
         "title": quiz.get("title", "Study quiz"),
+        "mode": quiz.get("mode", DEFAULT_MODE),
         "questions": [{key: question.get(key) for key in ("id", "type", "question", "options", "topic")}
                       for question in quiz.get("questions", [])],
     }
@@ -61,10 +63,54 @@ def _normalize_question(item, requested_types, allowed_topics):
             "explanation": str(item.get("explanation", "")).strip(), "topic": topic}
 
 
+def create_quiz_from_context(material_ids, context, allowed_topics, count=6, types=None, mode=DEFAULT_MODE, title_fallback="Study quiz"):
+    """Generate, validate, store, and return a public quiz from supplied source text."""
+    requested_types = list(dict.fromkeys(types or ["mcq", "true_false", "short_answer"]))
+    prompt = (
+        f"Learning mode: {mode.upper()}.\nStyle requirement: {quiz_mode_instructions(mode)}\n\n"
+        f"Create {count} useful questions. Use only these requested types: {', '.join(requested_types)}. "
+        "Return a JSON object with title and questions array. Each item must have type, question, options, "
+        "answer, explanation, topic. MCQ must have exactly four distinct options and answer must exactly match "
+        "one option. True/false options should be [\"True\",\"False\"] and answer must be True or False. "
+        f"Short answer options must be []. Every topic must exactly match one of these allowed topics: {allowed_topics}. "
+        f"Do not invent, combine, or rephrase topic names.\n\nSOURCE MATERIAL:\n{context}"
+    )
+    system_prompt = (
+        "You create accurate study quizzes. Use ONLY the provided source material. "
+        f"{quiz_mode_instructions(mode)} {mode_instructions(mode)}"
+    )
+    generated = call_groq_json(system_prompt, prompt)
+
+    questions = []
+    for item in generated.get("questions", []):
+        normalized = _normalize_question(item, requested_types, allowed_topics)
+        if normalized:
+            normalized["id"] = f"q{len(questions) + 1}"
+            questions.append(normalized)
+            if len(questions) == count:
+                break
+    if not questions:
+        raise AIError("The AI service did not return any valid questions. Please try again.")
+
+    title = str(generated.get("title", title_fallback)).strip() or title_fallback
+    quiz_id = get_db().add("quizzes", {
+        "userId": g.user_id,
+        "title": title,
+        "mode": mode,
+        "questions": questions,
+        "materialIds": material_ids,
+        "createdAt": utc_now(),
+    })
+    return public_quiz(get_db().get("quizzes", quiz_id))
+
+
 @quiz_bp.post("/generate")
 @login_required
 def generate_quiz():
     body = request.get_json(silent=True) or {}
+    mode, mode_error = resolve_mode(body)
+    if mode_error:
+        return jsonify(error=mode_error), 400
     count = body.get("count", 6)
     types = body.get("types", ["mcq", "true_false", "short_answer"])
     if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= 30:
@@ -79,7 +125,8 @@ def generate_quiz():
         topic = str(body["topic"]).strip().casefold()
         materials = [material for material in materials if topic and (
             any(topic in str(value).casefold() for value in material.get("topics", [])) or
-            topic in material.get("text", "").casefold())]
+            topic in material.get("preview", "").casefold() or
+            topic in full_text(material["id"]).casefold())]
     else:
         return jsonify(error="Choose a material or topic for this quiz."), 400
     if not materials:
@@ -91,13 +138,11 @@ def generate_quiz():
         topics = [str(topic).strip() for topic in (material.get("topics") or []) if str(topic).strip()]
         if not topics:
             try:
-                summary = material.get("summary")
+                summary = (material.get("summaries") or {}).get(mode) or material.get("summary")
                 if not summary or len(summary.get("topics", [])) < 3:
-                    summary = create_summary(material)
-                material["summary"] = summary
-                material["topics"] = summary.get("topics", [])
-                get_db().update("materials", material["id"], {"summary": summary, "topics": material["topics"]})
-                topics = [str(topic).strip() for topic in (material["topics"] or []) if str(topic).strip()]
+                    summary = create_summary(material, mode=mode)
+                persist_summary(material, mode, summary)
+                topics = [str(topic).strip() for topic in (material.get("topics") or []) if str(topic).strip()]
             except AIRateLimitError as error:
                 return jsonify(error=str(error)), 429
             except AIError as error:
@@ -112,38 +157,22 @@ def generate_quiz():
 
     chunks = []
     for material in materials:
-        chunks.extend(chunk_text(material.get("text", "")))
+        chunks.extend(chunk["text"] for chunk in get_chunks(material["id"]))
     context = build_context(chunks, limit=12000)
-    prompt = (
-        f"Create {count} useful questions. Use only these requested types: {', '.join(dict.fromkeys(types))}. "
-        "Return a JSON object with title and questions array. Each item must have type, question, options, "
-        "answer, explanation, topic. MCQ must have exactly four distinct options and answer must exactly match "
-        "one option. True/false options should be [\"True\",\"False\"] and answer must be True or False. "
-        f"Short answer options must be []. Every topic must exactly match one of these allowed topics: {allowed_topics}. "
-        f"Do not invent, combine, or rephrase topic names.\n\nSOURCE MATERIAL:\n{context}"
-    )
     try:
-        generated = call_groq_json("You create accurate study quizzes. Use ONLY the provided source material.", prompt)
+        quiz = create_quiz_from_context(
+            [material["id"] for material in materials],
+            context,
+            allowed_topics,
+            count=count,
+            types=types,
+            mode=mode,
+        )
     except AIRateLimitError as error:
         return jsonify(error=str(error)), 429
     except AIError as error:
         return jsonify(error=str(error)), 502
-
-    questions = []
-    for item in generated.get("questions", []):
-        normalized = _normalize_question(item, types, allowed_topics)
-        if normalized:
-            normalized["id"] = f"q{len(questions) + 1}"
-            questions.append(normalized)
-            if len(questions) == count:
-                break
-    if not questions:
-        return jsonify(error="The AI service did not return any valid questions. Please try again."), 502
-
-    title = str(generated.get("title", "Study quiz")).strip() or "Study quiz"
-    quiz_id = get_db().add("quizzes", {"userId": g.user_id, "title": title, "questions": questions,
-        "materialIds": [material["id"] for material in materials], "createdAt": utc_now()})
-    return jsonify(public_quiz(get_db().get("quizzes", quiz_id))), 201
+    return jsonify(quiz), 201
 
 
 @quiz_bp.get("/attempts")

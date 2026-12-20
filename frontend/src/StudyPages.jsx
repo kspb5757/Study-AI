@@ -2,19 +2,21 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   deleteMaterial, generateFlashcards, generateQuiz, generateSummary,
-  getMaterial, getMaterials, uploadMaterial,
+  getMaterial, getMaterials, updateMaterial, uploadMaterial,
 } from './api.js'
+import { useAuth } from './AuthContext.jsx'
+import { ModeBadge, ModeSelector } from './ModeSelector.jsx'
 import { useToast } from './ToastContext.jsx'
 import './study.css'
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024
+const MAX_FILE_SIZE = 50 * 1024 * 1024
 const ALLOWED_EXTENSIONS = ['pdf', 'docx', 'txt']
 
 function validateFile(file) {
   if (!file) return 'Choose a file to upload.'
   const extension = file.name.split('.').pop()?.toLowerCase()
   if (!ALLOWED_EXTENSIONS.includes(extension)) return 'Choose a PDF, DOCX, or TXT file.'
-  if (file.size > MAX_FILE_SIZE) return 'This file is larger than 10 MB. Choose a smaller file.'
+  if (file.size > MAX_FILE_SIZE) return 'This file is larger than 50 MB. Choose a smaller file.'
   return ''
 }
 
@@ -161,23 +163,48 @@ function StudyDeck({ cards, onRetry }) {
 
 const TABS = ['Summary', 'Flashcards', 'Quiz']
 
+function pickModeSummary(material, mode) {
+  if (!material) return null
+  const byMode = material.summaries || {}
+  if (byMode[mode]) return byMode[mode]
+  if (material.summary?.mode === mode) return material.summary
+  if (!Object.keys(byMode).length && !material.summary?.mode && material.summary) return material.summary
+  return null
+}
+
+function pickModeFlashcards(material, mode) {
+  if (!material) return null
+  const byMode = material.flashcardSets || {}
+  if (byMode[mode]) return byMode[mode]
+  if (material.flashcards?.mode === mode) return material.flashcards
+  if (!Object.keys(byMode).length && !material.flashcards?.mode && material.flashcards) {
+    return Array.isArray(material.flashcards) ? { cards: material.flashcards } : material.flashcards
+  }
+  return null
+}
+
 export function MaterialDetailPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
+  const { learningMode } = useAuth()
   const showToast = useToast()
   const [material, setMaterial] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [tab, setTab] = useState('Summary')
-  const [summary, setSummary] = useState(null)
-  const [cards, setCards] = useState(null)
   const [summaryLoading, setSummaryLoading] = useState(false)
   const [cardsLoading, setCardsLoading] = useState(false)
   const [tabError, setTabError] = useState('')
   const [questionCount, setQuestionCount] = useState(5)
   const [types, setTypes] = useState(['mcq', 'true_false', 'short_answer'])
   const [quizLoading, setQuizLoading] = useState(false)
+  const [subjectInput, setSubjectInput] = useState('')
+  const [savingSubject, setSavingSubject] = useState(false)
+
+  const summary = pickModeSummary(material, learningMode)
+  const flashcardSet = pickModeFlashcards(material, learningMode)
+  const cards = flashcardSet ? (flashcardSet.cards || flashcardSet) : null
 
   async function loadMaterial() {
     setLoading(true)
@@ -185,30 +212,69 @@ export function MaterialDetailPage() {
     try {
       const result = await getMaterial(id)
       setMaterial(result)
-      setSummary(result.summary ?? null)
-      setCards(result.flashcards == null ? null : (result.flashcards.cards || result.flashcards))
+      setSubjectInput(result.subject || result.title || '')
     }
     catch (error) { setLoadError(error.message || 'This material could not be loaded.') }
     finally { setLoading(false) }
   }
-  useEffect(() => { setMaterial(null); setSummary(null); setCards(null); setTab(location.state?.activeTab || 'Summary'); loadMaterial() }, [id])
+  useEffect(() => { setMaterial(null); setTab(location.state?.activeTab || 'Summary'); loadMaterial() }, [id])
+
+  async function saveSubject(event) {
+    event.preventDefault()
+    const clean = subjectInput.trim()
+    if (!clean || savingSubject) return
+    setSavingSubject(true)
+    try {
+      const updated = await updateMaterial(id, { subject: clean })
+      setMaterial((current) => current ? { ...current, subject: updated.subject } : current)
+      setSubjectInput(updated.subject)
+      showToast('Subject updated.')
+    } catch (error) {
+      showToast(error.message || 'Could not update subject.')
+    } finally {
+      setSavingSubject(false)
+    }
+  }
 
   async function requestSummary() {
     setSummaryLoading(true); setTabError('')
-    try { setSummary(await generateSummary(id)) }
+    try {
+      const generated = await generateSummary(id, learningMode)
+      const modeUsed = generated.mode || learningMode
+      setMaterial((current) => {
+        if (!current) return current
+        return {
+          ...current,
+          summary: current.summary || generated,
+          summaries: { ...(current.summaries || {}), [modeUsed]: generated },
+          topics: current.topics?.length ? current.topics : (generated.topics || []),
+        }
+      })
+    }
     catch (error) { setTabError(error.message || 'The summary could not be generated.'); showToast(error.message || 'The summary could not be generated.') }
     finally { setSummaryLoading(false) }
   }
   async function requestCards() {
     setCardsLoading(true); setTabError('')
-    try { const result = await generateFlashcards(id); setCards(result.cards || []) }
+    try {
+      const result = await generateFlashcards(id, learningMode)
+      const modeUsed = result.mode || learningMode
+      setMaterial((current) => {
+        if (!current) return current
+        return {
+          ...current,
+          flashcards: current.flashcards || result,
+          flashcardSets: { ...(current.flashcardSets || {}), [modeUsed]: result },
+        }
+      })
+    }
     catch (error) { setTabError(error.message || 'Flashcards could not be generated.'); showToast(error.message || 'Flashcards could not be generated.') }
     finally { setCardsLoading(false) }
   }
   async function startQuiz() {
     setQuizLoading(true); setTabError('')
     try {
-      const result = await generateQuiz({ materialId: id, count: questionCount, types })
+      const result = await generateQuiz({ materialId: id, count: questionCount, types, mode: learningMode })
       navigate(`/app/quiz/${encodeURIComponent(result.quizId)}`, { state: { quiz: result } })
     } catch (error) { setTabError(error.message || 'The quiz could not be created.'); showToast(error.message || 'The quiz could not be created.') }
     finally { setQuizLoading(false) }
@@ -220,18 +286,28 @@ export function MaterialDetailPage() {
   return <div className="study-page ruled-page material-detail-page">
     <Link className="back-link" to="/app/materials">Back to materials</Link>
     <header className="study-page-heading detail-heading"><div><p className="eyebrow"><span className="eyebrow-rule" />Study material</p><h1>{material?.title || 'Untitled material'}</h1><p className="study-lede">{material?.topics?.join(', ') || 'Choose a study tool to get started.'}</p></div></header>
-      <div className="ui-tabs study-tabs" role="tablist" aria-label="Study tools">{TABS.map((item, index) => <button key={item} role="tab" id={`tab-${item.toLowerCase()}`} aria-selected={tab === item} aria-controls={`panel-${item.toLowerCase()}`} tabIndex={tab === item ? 0 : -1} className={`ui-tab ${tab === item ? 'is-active' : ''}`} onKeyDown={(event) => { const next = event.key === 'ArrowRight' ? (index + 1) % TABS.length : event.key === 'ArrowLeft' ? (index + TABS.length - 1) % TABS.length : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : index; if (next !== index) { event.preventDefault(); const target = TABS[next]; setTab(target); document.getElementById(`tab-${target.toLowerCase()}`)?.focus() } }} onClick={() => { setTab(item); setTabError('') }}>{item}</button>)}</div>
+    <form className="subject-editor" onSubmit={saveSubject}>
+      <label className="ui-field">
+        Subject
+        <input type="text" value={subjectInput} maxLength={120} onChange={(e) => setSubjectInput(e.target.value)} />
+      </label>
+      <button type="submit" className="ui-button" disabled={savingSubject || !subjectInput.trim()}>
+        {savingSubject ? 'Saving…' : 'Save subject'}
+      </button>
+    </form>
+    <div className="material-mode-row"><span>Learning mode</span><ModeSelector /></div>
+    <div className="ui-tabs study-tabs" role="tablist" aria-label="Study tools">{TABS.map((item, index) => <button key={item} role="tab" id={`tab-${item.toLowerCase()}`} aria-selected={tab === item} aria-controls={`panel-${item.toLowerCase()}`} tabIndex={tab === item ? 0 : -1} className={`ui-tab ${tab === item ? 'is-active' : ''}`} onKeyDown={(event) => { const next = event.key === 'ArrowRight' ? (index + 1) % TABS.length : event.key === 'ArrowLeft' ? (index + TABS.length - 1) % TABS.length : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : index; if (next !== index) { event.preventDefault(); const target = TABS[next]; setTab(target); document.getElementById(`tab-${target.toLowerCase()}`)?.focus() } }} onClick={() => { setTab(item); setTabError('') }}>{item}</button>)}</div>
     <section className="tab-panel" role="tabpanel" id={`panel-${tab.toLowerCase()}`} aria-labelledby={`tab-${tab.toLowerCase()}`}>
       {tabError && <InlineError message={tabError} onRetry={tab === 'Summary' ? requestSummary : tab === 'Flashcards' ? requestCards : tab === 'Quiz' ? startQuiz : null} />}
       {tab === 'Summary' && <>
         {!summary && !summaryLoading && <div className="tool-intro"><p>Turn this material into a short, clear review with the ideas worth remembering.</p><button className="ui-button ui-button-primary primary-button compact-button" onClick={requestSummary}>Generate summary</button></div>}
         {summaryLoading && <div className="summary-loading"><p>Pulling the main ideas together…</p><LoadingLines count={5} /></div>}
-        {summary && <article className="ui-reading-panel summary-content"><p className="summary-title">{summary.title}</p><p className="summary-paragraph">{summary.summary}</p>{summary.keyPoints?.length > 0 && <ul className="key-points">{summary.keyPoints.map((point, index) => <li key={`${index}-${point}`}><mark className="ui-key-point">{point}</mark></li>)}</ul>}<div className="summary-topics"><span>Topics</span><p>{summary.topics?.join(', ') || 'No topics listed'}</p></div><p className="ai-note">AI-generated. Check against your source before relying on it.</p></article>}
+        {summary && <article className="ui-reading-panel summary-content"><div className="summary-meta-row"><p className="summary-title">{summary.title}</p><ModeBadge mode={summary.mode || learningMode} /></div><p className="summary-paragraph">{summary.summary}</p>{summary.keyPoints?.length > 0 && <ul className="key-points">{summary.keyPoints.map((point, index) => <li key={`${index}-${point}`}><mark className="ui-key-point">{point}</mark></li>)}</ul>}<div className="summary-topics"><span>Topics</span><p>{summary.topics?.join(', ') || 'No topics listed'}</p></div><p className="ai-note">AI-generated. Check against your source before relying on it.</p></article>}
       </>}
       {tab === 'Flashcards' && <>
         {!cards && !cardsLoading && <div className="tool-intro"><p>Practice recall one idea at a time. Flip a card when you’re ready to check your answer.</p><button className="ui-button ui-button-primary primary-button compact-button" onClick={requestCards}>Generate flashcards</button></div>}
         {cardsLoading && <div className="cards-loading"><LoadingLines count={4} /></div>}
-        {cards && <StudyDeck cards={cards} onRetry={requestCards} />}
+        {cards && <><div className="deck-mode-row"><ModeBadge mode={flashcardSet?.mode || learningMode} /></div><StudyDeck key={`${id}-${flashcardSet?.mode || learningMode}`} cards={cards} onRetry={requestCards} /></>}
       </>}
       {tab === 'Quiz' && <div className="quiz-setup"><p className="quiz-intro">Choose a length and question style. You can mix all three.</p><fieldset className="quiz-fieldset"><legend>Number of questions</legend><div className="choice-row">{[5, 10, 15].map((count) => <label className="choice-pill" key={count}><input type="radio" name="question-count" value={count} checked={questionCount === count} onChange={() => setQuestionCount(count)} /><span>{count}</span></label>)}</div></fieldset><fieldset className="quiz-fieldset"><legend>Question types</legend><div className="type-choices">{[['mcq', 'Multiple choice'], ['true_false', 'True or false'], ['short_answer', 'Short answer']].map(([value, label]) => <label className="type-choice" key={value}><input type="checkbox" checked={types.includes(value)} onChange={() => setTypes((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value])} /><span>{label}</span></label>)}</div></fieldset><button className="ui-button ui-button-primary primary-button compact-button" disabled={quizLoading || !types.length} onClick={startQuiz}>{quizLoading ? 'Preparing quiz…' : 'Start quiz'}</button></div>}
     </section>
@@ -239,6 +315,7 @@ export function MaterialDetailPage() {
 }
 
 export function FlashcardsPage() {
+  const { learningMode } = useAuth()
   const showToast = useToast()
   const [searchParams] = useSearchParams()
   const topicFocus = searchParams.get('topic') || ''
@@ -247,6 +324,7 @@ export function FlashcardsPage() {
   const [loadError, setLoadError] = useState('')
   const [selected, setSelected] = useState(null)
   const [cards, setCards] = useState(null)
+  const [cardsMode, setCardsMode] = useState('')
   const [cardsLoading, setCardsLoading] = useState(false)
   const [cardsError, setCardsError] = useState('')
 
@@ -259,14 +337,14 @@ export function FlashcardsPage() {
   useEffect(() => { loadMaterials() }, [])
 
   async function study(material) {
-    setSelected(material); setCards(null); setCardsError(''); setCardsLoading(true)
+    setSelected(material); setCards(null); setCardsMode(''); setCardsError(''); setCardsLoading(true)
     try {
       const detail = await getMaterial(material.id)
-      const result = detail.flashcards ?? await generateFlashcards(material.id)
+      const result = pickModeFlashcards(detail, learningMode) ?? await generateFlashcards(material.id, learningMode)
       const deck = result.cards || result || []
       const focusedDeck = topicFocus ? deck.filter((card) => String(card.topic || '').toLowerCase().includes(topicFocus.toLowerCase())) : deck
       if (topicFocus && !focusedDeck.length) setCardsError(`No cards for ${topicFocus} in this material. Choose another material or review the full deck.`)
-      else setCards(focusedDeck)
+      else { setCards(focusedDeck); setCardsMode(result.mode || learningMode) }
     }
     catch (error) { const message = error.message || 'Flashcards could not be loaded.'; setCardsError(message); showToast(message) }
     finally { setCardsLoading(false) }
@@ -276,7 +354,7 @@ export function FlashcardsPage() {
     <header className="study-page-heading"><div><p className="eyebrow"><span className="eyebrow-rule" />Active recall</p><h1>Flashcards</h1><p className="study-lede">A small stack of questions can take you a long way.</p></div></header>
     {loading ? <LoadingLines count={4} /> : loadError ? <InlineError message={loadError} onRetry={loadMaterials} /> : materials.length === 0 ? <div className="ui-empty empty-note"><h3>No flashcards yet.</h3><p>Upload notes and generate a set of flashcards to start practicing.</p><Link className="ui-button ui-button-text text-button" to="/app/materials">Go to materials</Link></div> : <div className="flashcards-layout">
       <aside className="flashcard-material-picker"><h2>Choose a material</h2><div className="picker-list">{materials.map((material) => <button key={material.id} className={`picker-item ${selected?.id === material.id ? 'is-selected' : ''}`} onClick={() => study(material)} disabled={cardsLoading}><span>{material.title}</span><small>{material.filename}</small></button>)}</div></aside>
-      <section className="flashcard-study-area" aria-label="Flashcard practice">{!selected && <div className="choose-card-note"><p>Choose a material to bring its flashcards to the desk.</p></div>}{cardsLoading && <LoadingLines count={4} />}{cardsError && <><InlineError message={cardsError} onRetry={() => selected && study(selected)} />{topicFocus && <Link className="ui-button ui-button-text text-button" to="/app/flashcards">Study the full deck</Link>}</>}{cards && !cardsLoading && <><div className="active-deck-title"><span>Now studying</span><h2>{selected.title}</h2></div><StudyDeck key={selected.id} cards={cards} onRetry={() => study(selected)} /></>}</section>
+      <section className="flashcard-study-area" aria-label="Flashcard practice">{!selected && <div className="choose-card-note"><p>Choose a material to bring its flashcards to the desk.</p></div>}{cardsLoading && <LoadingLines count={4} />}{cardsError && <><InlineError message={cardsError} onRetry={() => selected && study(selected)} />{topicFocus && <Link className="ui-button ui-button-text text-button" to="/app/flashcards">Study the full deck</Link>}</>}{cards && !cardsLoading && <><div className="active-deck-title"><span>Now studying</span><h2>{selected.title}</h2><ModeBadge mode={cardsMode || learningMode} /></div><StudyDeck key={`${selected.id}-${cardsMode}`} cards={cards} onRetry={() => study(selected)} /></>}</section>
     </div>}
   </div>
 }

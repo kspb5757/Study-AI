@@ -9,7 +9,55 @@ from docx import Document
 from flask import g
 
 from services.analytics import build_analytics
+from services.db import COLLECTIONS
+from services.extractor import extract_text
 from services.groq_service import AIError, AIRateLimitError, call_groq_json
+from services.materials_store import full_text, get_chunks, get_pages, page_label
+from services.modes import DEFAULT_MODE, MODES, mode_instructions
+
+
+def _make_pdf(page_texts):
+    """Build a minimal valid multi-page PDF containing extractable Helvetica text."""
+    objects = []
+
+    def add_obj(body):
+        objects.append(body)
+        return len(objects)
+
+    catalog_id = add_obj("")
+    pages_id = add_obj("")
+    font_id = add_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    page_ids = []
+    for text in page_texts:
+        escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+        stream = f"BT /F1 12 Tf 72 720 Td ({escaped}) Tj ET".encode("latin-1")
+        content_id = add_obj(
+            f"<< /Length {len(stream)} >>\nstream\n{stream.decode('latin-1')}\nendstream"
+        )
+        page_id = add_obj(
+            f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 612 792] "
+            f"/Resources << /Font << /F1 {font_id} 0 R >> >> /Contents {content_id} 0 R >>"
+        )
+        page_ids.append(page_id)
+
+    kids = " ".join(f"{pid} 0 R" for pid in page_ids)
+    objects[catalog_id - 1] = f"<< /Type /Catalog /Pages {pages_id} 0 R >>"
+    objects[pages_id - 1] = f"<< /Type /Pages /Kids [{kids}] /Count {len(page_ids)} >>"
+
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for idx, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out.extend(f"{idx} 0 obj\n{body}\nendobj\n".encode("latin-1"))
+    xref_pos = len(out)
+    out.extend(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode("latin-1"))
+    for offset in offsets[1:]:
+        out.extend(f"{offset:010d} 00000 n \n".encode("latin-1"))
+    out.extend(
+        f"trailer\n<< /Size {len(objects) + 1} /Root {catalog_id} 0 R >>\n"
+        f"startxref\n{xref_pos}\n%%EOF\n".encode("latin-1")
+    )
+    return bytes(out)
 
 
 def register_user(client, name="Rae", email="rae@example.test", password="correct-horse"):
@@ -26,20 +74,26 @@ def test_auth_register_login_me_and_delete_all_user_data(client, app):
     registered = register_user(client)
     token = registered["token"]
     assert registered["user"]["email"] == "rae@example.test"
+    assert registered["user"]["learningMode"] == DEFAULT_MODE
 
     login = client.post("/api/auth/login", json={"email": "RAE@example.test", "password": "correct-horse"})
     assert login.status_code == 200
     assert login.get_json()["user"]["id"] == registered["user"]["id"]
+    assert login.get_json()["user"]["learningMode"] == DEFAULT_MODE
     assert client.get("/api/auth/me", headers=auth_header(token)).get_json()["user"]["name"] == "Rae"
 
     user_id = registered["user"]["id"]
     db = app.extensions["studyai_db"]
     db.add("materials", {"userId": user_id, "title": "Notes"})
+    db.add("chunks", {"userId": user_id, "materialId": "m", "page": 1, "index": 0, "text": "chunk"})
     db.add("quizzes", {"userId": user_id, "title": "Quiz"})
     db.add("attempts", {"userId": user_id, "quizId": "q"})
     db.add("schedules", {"userId": user_id, "days": []})
+    db.add("remediations", {"userId": user_id, "topic": "Algebra"})
+    db.add("conversations", {"userId": user_id, "messages": []})
+    db.add("exam_plans", {"userId": user_id, "days": []})
     assert client.delete("/api/auth/me", headers=auth_header(token)).status_code == 204
-    assert all(not db.query(collection, userId=user_id) for collection in ("users", "materials", "quizzes", "attempts", "schedules"))
+    assert all(not db.query(collection, userId=user_id) for collection in COLLECTIONS)
     assert client.get("/api/auth/me", headers=auth_header(token)).status_code == 401
 
 
@@ -104,13 +158,13 @@ def test_upload_preserves_unicode_docx_title_and_ascii_storage_name(client, app)
     assert "chunks" not in material
 
 
-def test_upload_rejects_extracted_text_over_400000_characters(client, monkeypatch):
+def test_upload_rejects_extracted_text_over_1500000_characters(client, monkeypatch):
     user = register_user(client)
-    monkeypatch.setattr("routes.materials.extract_text", lambda _file: "x" * 400_001)
+    monkeypatch.setattr("routes.materials.extract_text", lambda _file: [{"page": 1, "text": "x" * 1_500_001}])
     response = client.post("/api/materials/upload", headers=auth_header(user["token"]),
                            data={"file": (io.BytesIO(b"notes"), "notes.txt")})
     assert response.status_code == 413
-    assert "400,000 characters" in response.get_json()["error"]
+    assert "1,500,000 characters" in response.get_json()["error"]
 
 
 def test_material_ownership_hides_other_users_material(client, app):
@@ -216,7 +270,7 @@ def test_quiz_drops_invalid_questions_hides_answers_and_grades(client, app, monk
     monkeypatch.setattr("routes.quiz.call_groq_json", fake_groq)
     summary = {"title": "Biology", "summary": "Plants use light.", "keyPoints": [],
                "topics": ["Photosynthesis", "Pigments", "Light", "Products"]}
-    monkeypatch.setattr("routes.quiz.create_summary", lambda _material: summary)
+    monkeypatch.setattr("routes.quiz.create_summary", lambda _material, **_kwargs: summary)
     headers = auth_header(user["token"])
     created = client.post("/api/quiz/generate", headers=headers,
                           json={"materialId": material_id, "count": 4,
@@ -333,3 +387,344 @@ def test_per_user_ai_rate_limit_returns_429_for_ai_route(client, app, monkeypatc
     blocked = client.post(f"/api/materials/{material_id}/summary", headers=headers, json={"force": True})
     assert blocked.status_code == 429
     assert "limit" in blocked.get_json()["error"].lower()
+
+
+def test_extract_text_returns_real_pages_for_pdf_and_pseudo_pages_for_txt():
+    pdf_bytes = _make_pdf(["Alpha page one", "Beta page two", "Gamma page three"])
+    pdf_file = io.BytesIO(pdf_bytes)
+    pdf_file.name = "handout.pdf"
+    pdf_pages = extract_text(pdf_file)
+    assert [p["page"] for p in pdf_pages] == [1, 2, 3]
+    assert "Alpha page one" in pdf_pages[0]["text"]
+    assert "Gamma page three" in pdf_pages[2]["text"]
+    assert page_label(pdf_pages[1]["page"], "page") == "page 2"
+
+    txt_content = " ".join(f"word{i}" for i in range(1200)).encode("utf-8")
+    txt_file = io.BytesIO(txt_content)
+    txt_file.name = "notes.txt"
+    txt_pages = extract_text(txt_file)
+    assert len(txt_pages) >= 2
+    assert [p["page"] for p in txt_pages] == list(range(1, len(txt_pages) + 1))
+    assert all(len(p["text"]) <= 3000 for p in txt_pages)
+    assert page_label(txt_pages[0]["page"], "section") == "section 1"
+
+
+def test_upload_stores_chunks_without_spanning_pages_and_material_metadata_only(client, app, monkeypatch):
+    user = register_user(client)
+    page1 = "PAGEONE " + ("alpha " * 350)
+    page2 = "PAGETWO " + ("beta " * 350)
+    monkeypatch.setattr("routes.materials.extract_text", lambda _file: [
+        {"page": 1, "text": page1.strip()},
+        {"page": 2, "text": page2.strip()},
+    ])
+    headers = auth_header(user["token"])
+    response = client.post("/api/materials/upload", headers=headers,
+                           data={"file": (io.BytesIO(b"%PDF-fake"), "textbook.pdf")})
+    assert response.status_code == 201
+    material_id = response.get_json()["id"]
+
+    db = app.extensions["studyai_db"]
+    material = db.get("materials", material_id)
+    assert "text" not in material
+    assert len(material["preview"]) == 600
+    assert material["pageCount"] == 2
+    assert material["pageKind"] == "page"
+
+    chunks = sorted(db.query("chunks", materialId=material_id), key=lambda c: c["index"])
+    assert len(chunks) >= 4
+    assert [c["index"] for c in chunks] == list(range(len(chunks)))
+    for chunk in chunks:
+        assert chunk["userId"] == user["user"]["id"]
+        assert chunk["page"] in (1, 2)
+        assert not ("PAGEONE" in chunk["text"] and "PAGETWO" in chunk["text"])
+        if chunk["page"] == 1:
+            assert "beta" not in chunk["text"]
+        else:
+            assert "alpha" not in chunk["text"]
+
+    fetched = client.get(f"/api/materials/{material_id}", headers=headers)
+    assert fetched.status_code == 200
+    assert "PAGEONE" in fetched.get_json()["text"]
+    assert "PAGETWO" in fetched.get_json()["text"]
+
+
+def test_delete_material_and_delete_me_remove_chunks(client, app):
+    user = register_user(client)
+    headers = auth_header(user["token"])
+    first = client.post("/api/materials/upload", headers=headers,
+                        data={"file": (io.BytesIO(b"First file contents."), "first.txt")}).get_json()["id"]
+    second = client.post("/api/materials/upload", headers=headers,
+                         data={"file": (io.BytesIO(b"Second file contents."), "second.txt")}).get_json()["id"]
+    db = app.extensions["studyai_db"]
+    assert db.query("chunks", materialId=first)
+    assert db.query("chunks", materialId=second)
+
+    assert client.delete(f"/api/materials/{first}", headers=headers).status_code == 204
+    assert not db.query("chunks", materialId=first)
+    assert db.query("chunks", materialId=second)
+
+    assert client.delete("/api/auth/me", headers=headers).status_code == 204
+    assert not db.query("chunks", userId=user["user"]["id"])
+
+
+def test_legacy_material_without_chunks_still_works(client, app, monkeypatch):
+    user = register_user(client)
+    db = app.extensions["studyai_db"]
+    legacy_text = ("Legacy biology notes about cells. " * 120).strip()
+    material_id = db.add("materials", {
+        "userId": user["user"]["id"],
+        "title": "Legacy Notes",
+        "filename": "legacy.txt",
+        "text": legacy_text,
+        "topics": ["Cells", "Biology", "Membrane"],
+        "summary": None,
+    })
+    assert not db.query("chunks", materialId=material_id)
+
+    with app.app_context():
+        pages = get_pages(material_id)
+        assert len(pages) >= 2
+        assert len(get_pages(material_id, 1, 1)) == 1
+        assert get_chunks(material_id)[0]["page"] == 1
+        assert "Legacy biology notes" in full_text(material_id)
+
+    headers = auth_header(user["token"])
+    fetched = client.get(f"/api/materials/{material_id}", headers=headers)
+    assert fetched.status_code == 200
+    assert "Legacy biology notes" in fetched.get_json()["text"]
+
+    captured = []
+    monkeypatch.setattr("routes.materials.call_groq_json", lambda _s, p: (
+        captured.append(p) or {
+            "title": "Legacy",
+            "summary": "About cells.",
+            "keyPoints": ["1", "2", "3", "4", "5"],
+            "topics": ["Cells", "Biology", "Membrane"],
+        }
+    ))
+    summary = client.post(f"/api/materials/{material_id}/summary", headers=headers)
+    assert summary.status_code == 200
+    assert "Legacy biology notes" in captured[0]
+
+
+def test_get_material_caps_text_at_200000_characters(client, app):
+    user = register_user(client)
+    db = app.extensions["studyai_db"]
+    material_id = db.add("materials", {
+        "userId": user["user"]["id"],
+        "title": "Huge Book",
+        "filename": "huge.txt",
+        "preview": "a" * 600,
+        "pageCount": 1,
+        "pageKind": "section",
+        "topics": [],
+    })
+    db.add("chunks", {
+        "userId": user["user"]["id"],
+        "materialId": material_id,
+        "page": 1,
+        "index": 0,
+        "text": "a" * 210_000,
+    })
+    fetched = client.get(f"/api/materials/{material_id}", headers=auth_header(user["token"]))
+    assert fetched.status_code == 200
+    assert len(fetched.get_json()["text"]) == 200_000
+
+
+def test_learning_mode_patch_validation_and_instructions(client):
+    assert MODES == {"beginner", "exam", "deep"}
+    assert "analogy" in mode_instructions("beginner").lower() or "analogies" in mode_instructions("beginner").lower()
+    assert "point-form" in mode_instructions("exam").lower()
+    assert "edge cases" in mode_instructions("deep").lower()
+    assert mode_instructions("unknown") == mode_instructions("beginner")
+
+    user = register_user(client)
+    headers = auth_header(user["token"])
+    assert user["user"]["learningMode"] == "beginner"
+
+    for mode in ("exam", "deep", "beginner"):
+        updated = client.patch("/api/auth/me", headers=headers, json={"learningMode": mode})
+        assert updated.status_code == 200
+        assert updated.get_json()["user"]["learningMode"] == mode
+        assert client.get("/api/auth/me", headers=headers).get_json()["user"]["learningMode"] == mode
+
+    for bad_payload in ({}, {"learningMode": "invalid"}, {"learningMode": ""}, {"learningMode": 123}):
+        rejected = client.patch("/api/auth/me", headers=headers, json=bad_payload)
+        assert rejected.status_code == 400
+
+
+def test_summary_and_flashcards_cache_per_mode_and_keep_topics_unchanged(client, app, monkeypatch):
+    user = register_user(client)
+    headers = auth_header(user["token"])
+    material_id = app.extensions["studyai_db"].add("materials", {
+        "userId": user["user"]["id"],
+        "title": "Thermodynamics",
+        "filename": "thermo.txt",
+        "preview": "Heat and energy.",
+        "pageCount": 1,
+        "pageKind": "section",
+        "topics": [],
+        "summary": None,
+        "flashcards": None,
+    })
+    app.extensions["studyai_db"].add("chunks", {
+        "userId": user["user"]["id"],
+        "materialId": material_id,
+        "page": 1,
+        "index": 0,
+        "text": "Heat transfers thermal energy between objects. Entropy measures disorder.",
+    })
+
+    calls = []
+
+    def fake_groq(system, prompt):
+        calls.append((system, prompt))
+        if "flashcards" in system.lower():
+            tag = "deep" if "edge cases" in system.lower() else "exam" if "point-form" in system.lower() else "beginner"
+            return {
+                "cards": [
+                    {"front": f"{tag} Q{i}", "back": f"{tag} A{i}", "topic": "Heat"}
+                    for i in range(12)
+                ]
+            }
+        if "point-form" in system.lower():
+            return {
+                "title": "Exam summary",
+                "summary": "Exam points.",
+                "keyPoints": ["e1", "e2", "e3", "e4", "e5"],
+                "topics": ["Heat", "Work", "Entropy"],
+            }
+        if "edge cases" in system.lower():
+            return {
+                "title": "Deep summary",
+                "summary": "Deep reasoning.",
+                "keyPoints": ["d1", "d2", "d3", "d4", "d5"],
+                "topics": ["Completely", "Different", "Topics"],
+            }
+        return {
+            "title": "Beginner summary",
+            "summary": "Simple explanation.",
+            "keyPoints": ["b1", "b2", "b3", "b4", "b5"],
+            "topics": ["Another", "Unrelated", "Set"],
+        }
+
+    monkeypatch.setattr("routes.materials.call_groq_json", fake_groq)
+
+    # First summary in exam mode sets material.summary and material.topics.
+    assert client.patch("/api/auth/me", headers=headers, json={"learningMode": "exam"}).status_code == 200
+    first = client.post(f"/api/materials/{material_id}/summary", headers=headers).get_json()
+    assert first["mode"] == "exam"
+    assert first["title"] == "Exam summary"
+    assert "point-form" in calls[-1][0].lower()
+
+    # Generating deep mode caches under summaries["deep"] without changing summary or topics.
+    second = client.post(f"/api/materials/{material_id}/summary", headers=headers, json={"mode": "deep"}).get_json()
+    assert second["mode"] == "deep"
+    assert second["title"] == "Deep summary"
+    assert "edge cases" in calls[-1][0].lower()
+
+    # Forcing beginner regeneration must still leave material.topics and material.summary unchanged.
+    third = client.post(
+        f"/api/materials/{material_id}/summary", headers=headers, json={"mode": "beginner", "force": True}
+    ).get_json()
+    assert third["mode"] == "beginner"
+    assert third["title"] == "Beginner summary"
+
+    material = app.extensions["studyai_db"].get("materials", material_id)
+    assert material["topics"] == ["Heat", "Work", "Entropy"]
+    assert material["summary"]["mode"] == "exam"
+    assert material["summary"]["title"] == "Exam summary"
+    assert set(material["summaries"].keys()) == {"exam", "deep", "beginner"}
+
+    # Re-requesting exam mode hits the cache without calling Groq.
+    call_count = len(calls)
+    cached = client.post(f"/api/materials/{material_id}/summary", headers=headers, json={"mode": "exam"}).get_json()
+    assert cached["title"] == "Exam summary"
+    assert len(calls) == call_count
+
+    # Flashcards cache per mode and keep first flashcard set as material.flashcards.
+    cards_exam = client.post(f"/api/materials/{material_id}/flashcards", headers=headers, json={"mode": "exam"}).get_json()
+    assert cards_exam["mode"] == "exam"
+    assert cards_exam["cards"][0]["front"] == "exam Q0"
+    cards_deep = client.post(f"/api/materials/{material_id}/flashcards", headers=headers, json={"mode": "deep"}).get_json()
+    assert cards_deep["mode"] == "deep"
+    assert cards_deep["cards"][0]["front"] == "deep Q0"
+    assert "edge cases" in calls[-1][0].lower()
+
+    call_count = len(calls)
+    cards_exam_cached = client.post(f"/api/materials/{material_id}/flashcards", headers=headers, json={"mode": "exam"}).get_json()
+    assert cards_exam_cached["cards"][0]["front"] == "exam Q0"
+    assert len(calls) == call_count
+
+    material = app.extensions["studyai_db"].get("materials", material_id)
+    assert material["topics"] == ["Heat", "Work", "Entropy"]
+    assert material["flashcards"]["mode"] == "exam"
+    assert set(material["flashcardSets"].keys()) == {"exam", "deep"}
+
+    # Invalid mode is rejected.
+    assert client.post(f"/api/materials/{material_id}/summary", headers=headers, json={"mode": "bogus"}).status_code == 400
+    assert client.post(f"/api/materials/{material_id}/flashcards", headers=headers, json={"mode": "bogus"}).status_code == 400
+
+
+def test_quiz_generate_applies_learning_mode_instructions_and_defaults_to_user_mode(client, app, monkeypatch):
+    user = register_user(client)
+    headers = auth_header(user["token"])
+    material_id = app.extensions["studyai_db"].add("materials", {
+        "userId": user["user"]["id"],
+        "title": "Optics",
+        "filename": "optics.txt",
+        "preview": "Light bends when passing through glass.",
+        "pageCount": 1,
+        "pageKind": "section",
+        "topics": ["Refraction", "Reflection", "Lenses"],
+    })
+    app.extensions["studyai_db"].add("chunks", {
+        "userId": user["user"]["id"],
+        "materialId": material_id,
+        "page": 1,
+        "index": 0,
+        "text": "Light bends when passing through glass due to refraction.",
+    })
+
+    prompts = []
+
+    def fake_quiz(system, _prompt):
+        prompts.append(system)
+        return {
+            "title": "Optics quiz",
+            "questions": [
+                {
+                    "type": "mcq",
+                    "question": "Why does light bend?",
+                    "options": ["Refraction", "Melting", "Freezing", "Boiling"],
+                    "answer": "Refraction",
+                    "explanation": "Hint: think about speed change.",
+                    "topic": "Refraction",
+                }
+            ],
+        }
+
+    monkeypatch.setattr("routes.quiz.call_groq_json", fake_quiz)
+    assert client.patch("/api/auth/me", headers=headers, json={"learningMode": "deep"}).status_code == 200
+
+    # Default mode uses user's learningMode (deep).
+    res_deep = client.post("/api/quiz/generate", headers=headers, json={"materialId": material_id, "count": 1})
+    assert res_deep.status_code == 201
+    assert res_deep.get_json()["mode"] == "deep"
+    assert "application questions" in prompts[-1].lower()
+    assert "edge cases" in prompts[-1].lower()
+
+    res_beginner = client.post("/api/quiz/generate", headers=headers, json={"materialId": material_id, "count": 1, "mode": "beginner"})
+    assert res_beginner.status_code == 201
+    assert res_beginner.get_json()["mode"] == "beginner"
+    assert "hints" in prompts[-1].lower() or "hint" in prompts[-1].lower()
+    assert "mcq and true_false" in prompts[-1].lower()
+
+    res_exam = client.post("/api/quiz/generate", headers=headers, json={"materialId": material_id, "count": 1, "mode": "exam"})
+    assert res_exam.status_code == 201
+    assert res_exam.get_json()["mode"] == "exam"
+    assert "exam-style" in prompts[-1].lower()
+    assert "short_answer" in prompts[-1].lower()
+
+    bad = client.post("/api/quiz/generate", headers=headers, json={"materialId": material_id, "count": 1, "mode": "wrong"})
+    assert bad.status_code == 400

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { googleSignInConfigured, useAuth } from './AuthContext.jsx'
+import { ModeSelector } from './ModeSelector.jsx'
 import { ToastProvider, useToast } from './ToastContext.jsx'
 const DesignSystemPage = lazy(() => import('./DesignSystemPage.jsx'))
 const LandingPage = lazy(() => import('./LandingPage.jsx'))
@@ -10,6 +11,9 @@ const MaterialDetailPage = lazy(() => import('./StudyPages.jsx').then((module) =
 const FlashcardsPage = lazy(() => import('./StudyPages.jsx').then((module) => ({ default: module.FlashcardsPage })))
 const QuizHistoryPage = lazy(() => import('./QuizPages.jsx').then((module) => ({ default: module.QuizHistoryPage })))
 const QuizPage = lazy(() => import('./QuizPages.jsx').then((module) => ({ default: module.QuizPage })))
+const TutorPage = lazy(() => import('./TutorPage.jsx').then((module) => ({ default: module.TutorPage })))
+const VoiceTutorPage = lazy(() => import('./VoiceTutorPage.jsx').then((module) => ({ default: module.VoiceTutorPage })))
+const ReadinessPage = lazy(() => import('./ReadinessPage.jsx').then((module) => ({ default: module.ReadinessPage })))
 const AnalyticsPage = lazy(() => import('./DataPages.jsx').then((module) => ({ default: module.AnalyticsPage })))
 const DashboardPage = lazy(() => import('./DataPages.jsx').then((module) => ({ default: module.DashboardPage })))
 const SchedulePage = lazy(() => import('./DataPages.jsx').then((module) => ({ default: module.SchedulePage })))
@@ -96,7 +100,7 @@ function AuthPage({ mode }) {
 }
 
 const navItems = [
-  ['Dashboard', '/app/dashboard', '⌂'], ['Materials', '/app/materials', '▤'], ['Flashcards', '/app/flashcards', '▱'], ['Quiz', '/app/quiz', '✓'], ['Schedule', '/app/schedule', '◷'], ['Analytics', '/app/analytics', '⌁'],
+  ['Dashboard', '/app/dashboard', '⌂'], ['Materials', '/app/materials', '▤'], ['Tutor', '/app/tutor', '?'], ['Voice', '/app/voice', '♪'], ['Flashcards', '/app/flashcards', '▱'], ['Quiz', '/app/quiz', '✓'], ['Schedule', '/app/schedule', '◷'], ['Readiness', '/app/readiness', '◎'], ['Analytics', '/app/analytics', '⌁'],
 ]
 
 function AppShell() {
@@ -104,15 +108,15 @@ function AppShell() {
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
   const active = navItems.find(([, path]) => location.pathname.startsWith(path))?.[0]
-  const showAiNote = /^\/app\/(dashboard|materials|flashcards|quiz|schedule|analytics)(\/|$)/.test(location.pathname)
+  const showAiNote = /^\/app\/(dashboard|materials|tutor|voice|flashcards|quiz|schedule|readiness|analytics)(\/|$)/.test(location.pathname)
   return <div className="app-shell">
     <aside className="sidebar"><Link to="/app/dashboard" className="wordmark"><span className="brand-mark" aria-hidden="true"><span /></span>studyai</Link><div className="sidebar-label">Your notebook</div><nav aria-label="Main navigation">{navItems.map(([label, path, glyph]) => <Link key={path} className={`nav-link ${active === label ? 'active' : ''}`} to={path}><span className="nav-glyph" aria-hidden="true">{glyph}</span>{label}</Link>)}</nav><div className="sidebar-bottom"><div className="sidebar-rule"/><button className="user-menu-button" onClick={() => setMenuOpen((open) => !open)} aria-expanded={menuOpen}><span className="avatar">{user?.name?.slice(0, 1).toUpperCase() || 'S'}</span><span className="user-copy"><strong>{user?.name || 'Student'}</strong><small>Personal notebook</small></span><span className="menu-chevron">⌄</span></button>{menuOpen && <div className="user-menu"><Link to="/app/about" onClick={() => setMenuOpen(false)}>About StudyAI</Link><Link to="/app/settings" onClick={() => setMenuOpen(false)}>Settings</Link><button onClick={logout}>Log out</button></div>}</div></aside>
     <div className="mobile-topbar"><Link to="/app/dashboard" className="wordmark"><span className="brand-mark" aria-hidden="true"><span /></span>studyai</Link><nav className="mobile-account-links" aria-label="Account links"><Link className="mobile-user" to="/app/about">About</Link><Link className="mobile-user" to="/app/settings">Settings</Link></nav></div>
     <nav className="mobile-nav" aria-label="Main navigation">{navItems.map(([label, path, glyph]) => <Link key={path} aria-label={label} title={label} className={active === label ? 'active' : ''} to={path}><span aria-hidden="true">{glyph}</span><small>{label}</small></Link>)}</nav>
-    <main className="app-content">{connectionError && <div className="ui-error server-connection-error" role="alert"><h2>Cannot reach the server</h2><p>{connectionError}</p><button className="ui-button" onClick={retryConnection}>Try again</button></div>}<Outlet />{showAiNote && <footer className="ai-footer-note">AI-generated study content can be inaccurate. Check important details against your source materials.</footer>}</main>
+    <main className="app-content"><header className="app-header"><span className="app-header-label">Study mode</span><ModeSelector compact /></header>{connectionError && <div className="ui-error server-connection-error" role="alert"><h2>Cannot reach the server</h2><p>{connectionError}</p><button className="ui-button" onClick={retryConnection}>Try again</button></div>}<Outlet />{showAiNote && <footer className="ai-footer-note">AI-generated study content can be inaccurate. Check important details against your source materials.</footer>}</main>
   </div>
 }
 
 export default function App() {
-  return <ToastProvider><Suspense fallback={<main className="loading-page" aria-live="polite">Loading your page…</main>}><Routes><Route path="/" element={<LandingPage />} /><Route path="/design" element={import.meta.env.DEV ? <DesignSystemPage /> : <Navigate to="/login" replace />} /><Route path="/login" element={<AuthPage mode="login" />} /><Route path="/register" element={<AuthPage mode="register" />} /><Route path="/privacy" element={<PrivacyPage />} /><Route element={<ProtectedRoute />}><Route path="/app" element={<AppShell />}><Route index element={<Navigate to="dashboard" replace />} /><Route path="dashboard" element={<DashboardPage />} /><Route path="materials" element={<MaterialsPage />} /><Route path="materials/:id" element={<MaterialDetailPage />} /><Route path="flashcards" element={<FlashcardsPage />} /><Route path="quiz" element={<QuizHistoryPage />} /><Route path="quiz/:quizId" element={<QuizPage />} /><Route path="schedule" element={<SchedulePage />} /><Route path="analytics" element={<AnalyticsPage />} /><Route path="about" element={<AboutPage />} /><Route path="settings" element={<SettingsPage />} /></Route></Route><Route path="*" element={<Navigate to="/login" replace />} /></Routes></Suspense></ToastProvider>
+  return <ToastProvider><Suspense fallback={<main className="loading-page" aria-live="polite">Loading your page…</main>}><Routes><Route path="/" element={<LandingPage />} /><Route path="/design" element={import.meta.env.DEV ? <DesignSystemPage /> : <Navigate to="/login" replace />} /><Route path="/login" element={<AuthPage mode="login" />} /><Route path="/register" element={<AuthPage mode="register" />} /><Route path="/privacy" element={<PrivacyPage />} /><Route element={<ProtectedRoute />}><Route path="/app" element={<AppShell />}><Route index element={<Navigate to="dashboard" replace />} /><Route path="dashboard" element={<DashboardPage />} /><Route path="materials" element={<MaterialsPage />} /><Route path="materials/:id" element={<MaterialDetailPage />} /><Route path="tutor" element={<TutorPage />} /><Route path="voice" element={<VoiceTutorPage />} /><Route path="flashcards" element={<FlashcardsPage />} /><Route path="quiz" element={<QuizHistoryPage />} /><Route path="quiz/:quizId" element={<QuizPage />} /><Route path="schedule" element={<SchedulePage />} /><Route path="readiness" element={<ReadinessPage />} /><Route path="analytics" element={<AnalyticsPage />} /><Route path="about" element={<AboutPage />} /><Route path="settings" element={<SettingsPage />} /></Route></Route><Route path="*" element={<Navigate to="/login" replace />} /></Routes></Suspense></ToastProvider>
 }

@@ -9,7 +9,17 @@ from pathlib import Path
 from flask import current_app
 
 
-COLLECTIONS = ("users", "materials", "quizzes", "attempts", "schedules")
+COLLECTIONS = (
+    "users",
+    "materials",
+    "chunks",
+    "quizzes",
+    "attempts",
+    "schedules",
+    "remediations",
+    "conversations",
+    "exam_plans",
+)
 
 
 class LocalDB:

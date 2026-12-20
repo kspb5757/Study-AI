@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { getQuiz, getQuizAttempts, submitQuiz } from './api.js'
+import { ModeBadge } from './ModeSelector.jsx'
 import { useToast } from './ToastContext.jsx'
 import './quiz.css'
 
@@ -84,7 +85,7 @@ function QuizResults({ quiz, answers, result, onRetake, onSchedule }) {
   const perTopic = topicRows.map((item) => ({ ...item, value: Number(item.percent ?? (item.total ? Math.round((item.correct / item.total) * 100) : 0)) }))
 
   return <div className="quiz-results">
-    <div className="quiz-result-header"><p className="eyebrow"><span className="eyebrow-rule" />Quiz complete</p><div className="quiz-score-large">{scorePercent}<span>%</span></div><p className="quiz-result-label">{result.score} of {result.total} correct</p><div className="quiz-result-rule"><span style={{ width: `${Math.max(0, Math.min(100, scorePercent))}%` }} /></div></div>
+    <div className="quiz-result-header"><p className="eyebrow"><span className="eyebrow-rule" />Quiz complete <ModeBadge mode={quiz.mode} /></p><div className="quiz-score-large">{scorePercent}<span>%</span></div><p className="quiz-result-label">{result.score} of {result.total} correct</p><div className="quiz-result-rule"><span style={{ width: `${Math.max(0, Math.min(100, scorePercent))}%` }} /></div></div>
     <section className="quiz-topic-results"><h2>By topic</h2>{perTopic.length ? <div className="quiz-topic-bars">{perTopic.map((topic) => <div className={`quiz-topic-row ${topic.value < 60 ? 'is-weak' : ''}`} key={topic.topic}><span className="quiz-topic-name">{topic.topic}{topic.value < 60 ? ' · Needs practice' : ''}</span><div className="ui-topic-track quiz-topic-track"><span style={{ width: `${Math.max(0, Math.min(100, topic.value))}%` }} /></div><span className="quiz-topic-value">{topic.value}%</span></div>)}</div> : <p className="quiz-no-topic-data">Topic breakdown is not available for this attempt.</p>}</section>
     <section className="question-review"><h2>Question review</h2><div className="question-review-list">{quiz.questions.map((question, index) => {
       const detail = resultById.get(question.id) || {}
@@ -187,7 +188,7 @@ export function QuizPage() {
 
   return <div className="study-page ruled-page quiz-page">
     <Link className="back-link" to="/app/quiz">Back to quiz history</Link>
-    <header className="quiz-heading"><div><p className="eyebrow"><span className="eyebrow-rule" />{quiz.title || 'Study quiz'}</p><h1>Question {questionIndex + 1} <span>of {questions.length}</span></h1></div><span className="quiz-answered-count">{answeredCount} answered</span></header>
+    <header className="quiz-heading"><div><p className="eyebrow"><span className="eyebrow-rule" />{quiz.title || 'Study quiz'} <ModeBadge mode={quiz.mode} /></p><h1>Question {questionIndex + 1} <span>of {questions.length}</span></h1></div><span className="quiz-answered-count">{answeredCount} answered</span></header>
     <div className="quiz-progress" role="progressbar" aria-label="Quiz progress" aria-valuemin="1" aria-valuemax={questions.length} aria-valuenow={questionIndex + 1}><span style={{ width: `${progress}%` }} /></div>
     <nav className="question-palette" aria-label="Question palette">{questions.map((question, index) => <button key={question.id} className={`${index === questionIndex ? 'is-current ' : ''}${String(answers[question.id] ?? '').trim() ? 'is-answered' : ''}`} aria-label={`Question ${index + 1}${String(answers[question.id] ?? '').trim() ? ', answered' : ', unanswered'}${index === questionIndex ? ', current' : ''}`} aria-current={index === questionIndex ? 'step' : undefined} onClick={() => { setQuestionIndex(index); setConfirmation(false) }}>{index + 1}</button>)}</nav>
 

@@ -7,6 +7,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from services.db import COLLECTIONS, get_db
 from services.firebase_auth import delete_firebase_user, verify_firebase_id_token
+from services.modes import DEFAULT_MODE, MODES
 from utils import public_user, utc_now
 
 
@@ -58,6 +59,7 @@ def register():
         "name": name,
         "email": email,
         "passwordHash": generate_password_hash(password),
+        "learningMode": DEFAULT_MODE,
         "createdAt": utc_now(),
     })
     user = db.get("users", user_id)
@@ -122,6 +124,7 @@ def google_login():
                 "email": email,
                 "firebaseUid": firebase_uid,
                 "authProvider": "google",
+                "learningMode": DEFAULT_MODE,
                 "createdAt": utc_now(),
             })
             user = db.get("users", user_id)
@@ -133,6 +136,20 @@ def google_login():
 @login_required
 def me():
     return jsonify(user=public_user(get_db().get("users", g.user_id)))
+
+
+@auth_bp.patch("/me")
+@login_required
+def update_me():
+    body = request.get_json(silent=True) or {}
+    if "learningMode" not in body:
+        return jsonify(error="learningMode is required."), 400
+    mode = body.get("learningMode")
+    if not isinstance(mode, str) or mode not in MODES:
+        return jsonify(error="Choose a valid learning mode: beginner, exam, or deep."), 400
+    db = get_db()
+    db.update("users", g.user_id, {"learningMode": mode})
+    return jsonify(user=public_user(db.get("users", g.user_id)))
 
 
 @auth_bp.delete("/me")

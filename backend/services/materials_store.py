@@ -1,0 +1,107 @@
+"""Helpers for reading chunked study materials with legacy text fallback."""
+
+from services.db import get_db
+from services.extractor import chunk_text, split_into_pages
+
+DEFAULT_MAX_TEXT_CHARS = 200_000
+
+
+def page_label(page, page_kind="page"):
+    """Format a 1-based page or pseudo-page reference."""
+    prefix = "section" if page_kind == "section" else "page"
+    return f"{prefix} {page}"
+
+
+def _legacy_pages(material_id):
+    material = get_db().get("materials", material_id)
+    if not material:
+        return None, []
+    legacy_text = material.get("text", "")
+    if not legacy_text:
+        return material, []
+    return material, split_into_pages(legacy_text)
+
+
+def get_chunks(material_id):
+    """Return ordered chunk documents for a material, rebuilding lazily for legacy docs."""
+    db = get_db()
+    rows = db.query("chunks", materialId=material_id)
+    if rows:
+        rows.sort(key=lambda item: (item.get("index", 0), item.get("page", 0)))
+        return rows
+
+    material, pages = _legacy_pages(material_id)
+    if not material or not pages:
+        return []
+
+    chunks = []
+    chunk_index = 0
+    for entry in pages:
+        for text in chunk_text(entry["text"]):
+            chunks.append({
+                "userId": material.get("userId"),
+                "materialId": material_id,
+                "page": entry["page"],
+                "index": chunk_index,
+                "text": text,
+            })
+            chunk_index += 1
+    return chunks
+
+
+def _merge_overlapping_chunks(parts, max_overlap=200, min_overlap=10):
+    """Join sequential chunks from the same page without duplicating overlap text."""
+    merged = ""
+    for part in parts:
+        text = (part or "").strip()
+        if not text:
+            continue
+        if not merged:
+            merged = text
+            continue
+        limit = min(max_overlap, len(merged), len(text))
+        overlap_len = 0
+        for size in range(limit, min_overlap - 1, -1):
+            if merged[-size:] == text[:size]:
+                overlap_len = size
+                break
+        if overlap_len:
+            merged = merged + text[overlap_len:]
+        else:
+            merged = f"{merged}\n\n{text}"
+    return merged
+
+
+def get_pages(material_id, from_page=None, to_page=None):
+    """Return ``[{"page": int, "text": str}]`` filtered to the optional inclusive range."""
+    db = get_db()
+    rows = db.query("chunks", materialId=material_id)
+    if rows:
+        rows.sort(key=lambda item: (item.get("page", 0), item.get("index", 0)))
+        grouped = {}
+        for row in rows:
+            page_num = int(row.get("page", 1))
+            if from_page is not None and page_num < from_page:
+                continue
+            if to_page is not None and page_num > to_page:
+                continue
+            grouped.setdefault(page_num, []).append(row.get("text", ""))
+        return [
+            {"page": page_num, "text": _merge_overlapping_chunks(parts)}
+            for page_num, parts in sorted(grouped.items())
+        ]
+
+    _material, pages = _legacy_pages(material_id)
+    return [
+        entry for entry in pages
+        if (from_page is None or entry["page"] >= from_page)
+        and (to_page is None or entry["page"] <= to_page)
+    ]
+
+
+def full_text(material_id, max_chars=None):
+    """Return a material's combined text, optionally capped at ``max_chars`` characters."""
+    text = "\n\n".join(entry["text"] for entry in get_pages(material_id))
+    if max_chars is not None:
+        return text[:max_chars]
+    return text
