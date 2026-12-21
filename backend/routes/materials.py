@@ -13,7 +13,7 @@ from routes.auth import login_required
 from services.groq_service import AIError, AIRateLimitError, build_context, call_groq_json
 from services.db import get_db
 from services.extractor import chunk_text, extract_text, classify_pdf
-from services.materials_store import DEFAULT_MAX_TEXT_CHARS, full_text, get_chunks, get_pages, replace_page_chunks, ocr_page_states
+from services.materials_store import DEFAULT_MAX_TEXT_CHARS, full_text, get_chunks, get_pages, replace_page_chunks, ocr_page_states, sync_ocr_material_status
 from services.ocr import transcribe_page, render_page
 from services.document_storage import save_document, delete_document
 from services.modes import DEFAULT_MODE, MODES, flashcard_mode_instructions, mode_instructions, summary_mode_instructions
@@ -271,12 +271,11 @@ def ocr_page(material_id):
     confidence = dict(material.get("ocrConfidence") or {}); confidence[str(page)] = result["confidence"]
     pending = [item for item in (material.get("pendingPages") or []) if int(item) != page]
     updates = {"ocrConfidence": confidence, "pendingPages": pending}
-    if not pending:
-        updates.update({"status": "ready", "preview": full_text(material_id, max_chars=PREVIEW_CHARS)})
     get_db().update("materials", material_id, updates)
     if job:
         get_db().put("ocr_pages", f"{job['id']}-{page}", {"pageId": f"{job['id']}-{page}", "jobId": job["id"], "materialId": material_id, "pageNumber": page, "status": "completed", "extractedText": result["text"], "confidence": result["confidence"], "attempts": 1, "errorCategory": None, "errorMessage": None, "updatedAt": utc_now()})
         get_db().update("ocr_jobs", job["id"], {"status": "completed" if not pending else "processing", "completed": int(job.get("total", 0)) - len(pending), "pendingPages": pending, "updatedAt": utc_now()})
+        sync_ocr_material_status(material_id, job["id"])
     return jsonify(page=page, text=result["text"], confidence=result["confidence"])
 
 @materials_bp.get("/<material_id>/ocr/status")
@@ -309,6 +308,7 @@ def retry_ocr(material_id):
         record = get_db().get("ocr_pages", f"{job['id']}-{page}") or {}
         record.update({"status": "pending", "errorCategory": None, "errorMessage": None, "nextRetryAt": None, "updatedAt": utc_now()})
         get_db().put("ocr_pages", f"{job['id']}-{page}", record)
+    sync_ocr_material_status(material_id, job["id"])
     return jsonify(jobId=job["id"], status="pending", pendingPages=pending, failedPages=[page for page in failed if page not in selected])
 
 @materials_bp.get("/<material_id>/pages")
@@ -340,8 +340,9 @@ def finish_ocr(material_id):
     if not pages: return jsonify(error="Read at least one page before continuing."), 400
     scores = [float((material.get("ocrConfidence") or {}).get(str(page["page"]), 1)) for page in pages]
     confidence = sum(scores) / len(scores)
-    get_db().update("materials", material_id, {"status": "ready", "ocrConfidence": confidence, "preview": "\n\n".join(page["text"] for page in pages)[:PREVIEW_CHARS]})
-    return jsonify(status="ready", ocrConfidence=confidence)
+    get_db().update("materials", material_id, {"ocrConfidence": confidence, "preview": "\n\n".join(page["text"] for page in pages)[:PREVIEW_CHARS]})
+    sync_ocr_material_status(material_id, material.get("ocrJobId"))
+    return jsonify(status=(get_db().get("materials", material_id) or {}).get("status", "processing"), ocrConfidence=confidence)
 
 
 @materials_bp.get("/<material_id>")

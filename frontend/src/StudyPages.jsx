@@ -65,6 +65,11 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(date)
 }
 
+function MaterialStatusBadge({ status }) {
+  const labels = { completed: '✓ Completed', processing: '◌ Processing', paused: '◷ Paused', partially_failed: '⚠ Partially Failed', failed: '✕ Failed', needs_ocr: '◌ Processing' }
+  return <span className={`tool-badge material-status status-${status || 'completed'}`}>{labels[status] || 'Completed'}</span>
+}
+
 export function MaterialsPage() {
   const showToast = useToast()
   const inputRef = useRef(null)
@@ -198,7 +203,7 @@ export function MaterialsPage() {
       {loadError ? <InlineError message={loadError} onRetry={loadMaterials} /> : loading ? <div className="materials-skeleton"><LoadingLines count={4} /></div> : materials.length === 0 ? <div className="ui-empty empty-note"><h3>Your first notes go here.</h3><p>Upload a class handout or your own notes to start making a study set.</p><button className="ui-button ui-button-text text-button" onClick={() => inputRef.current?.click()}>Choose your first file</button></div> : <div className="ui-table-wrap materials-table-wrap"><table className="ui-table materials-table"><thead><tr><th scope="col">Material</th><th scope="col">Added</th><th scope="col">Study tools</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead><tbody>{materials.map((material) => <tr key={material.id}>
         <td className="material-name"><Link to={`/app/materials/${encodeURIComponent(material.id)}`}>{material.title}</Link><span>{material.filename}</span></td>
         <td className="material-date">{formatDate(material.createdAt)}</td>
-        <td><div className="material-badges"><span className={material.hasSummary ? 'tool-badge is-ready' : 'tool-badge'}>{material.hasSummary ? 'Summary ready' : 'Summary not created'}</span><span className={material.hasFlashcards ? 'tool-badge is-ready' : 'tool-badge'}>{material.hasFlashcards ? 'Flashcards ready' : 'Flashcards not created'}</span></div></td>
+        <td><div className="material-badges"><MaterialStatusBadge status={material.status} /><span className={material.hasSummary ? 'tool-badge is-ready' : 'tool-badge'}>{material.hasSummary ? 'Summary ready' : 'Summary not created'}</span><span className={material.hasFlashcards ? 'tool-badge is-ready' : 'tool-badge'}>{material.hasFlashcards ? 'Flashcards ready' : 'Flashcards not created'}</span></div></td>
         <td className="material-actions">{confirmingId === material.id ? <div className="ui-confirm inline-confirm"><span>Delete this material?</span><button className="ui-button ui-button-text text-button danger-text" disabled={deletingId === material.id} onClick={() => removeMaterial(material.id)}>{deletingId === material.id ? 'Deleting…' : 'Delete'}</button><button className="ui-button ui-button-text text-button" autoFocus onClick={() => setConfirmingId('')}>Keep it</button></div> : <button className="ui-button ui-button-text icon-text-button" aria-label={`Delete ${material.title}`} onClick={() => setConfirmingId(material.id)}>Delete</button>}</td>
       </tr>)}</tbody></table></div>}
     </section>

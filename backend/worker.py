@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from app import create_app
 from services.document_storage import document_path
 from services.db import get_db
-from services.materials_store import get_chunks, get_pages, replace_page_chunks, ocr_page_states
+from services.materials_store import get_chunks, get_pages, replace_page_chunks, ocr_page_states, sync_ocr_material_status
 from services.ocr import render_page, transcribe_page, retry_after_seconds
 from services.groq_service import AIError, AIRateLimitError
 from routes.materials import create_summary
@@ -49,6 +49,7 @@ def process_job(app, job):
                 db.put("ocr_pages", page_id, {"pageId": page_id, "jobId": job["id"], "materialId": current["materialId"], "pageNumber": page, "status": "completed", "extractedText": text, "confidence": result.get("confidence"), "attempts": int((db.get("ocr_pages", page_id) or {}).get("attempts", 0)), "errorCategory": None, "errorMessage": None, "workerId": None, "leaseUntil": 0, "updatedAt": utc_now()})
                 pending.remove(page)
                 db.update("ocr_jobs", job["id"], {"status": "processing", "completed": int(current.get("total", 0)) - len(pending), "pendingPages": pending, "updatedAt": utc_now(), "leaseUntil": time.time() + int(app.config.get("OCR_WORKER_LEASE_SECONDS", 120)), "workerId": worker_id})
+                sync_ocr_material_status(current["materialId"], job["id"])
         except AIRateLimitError as error:
             delay = retry_after_seconds(error)
             next_retry = datetime.fromtimestamp(time.time() + delay, timezone.utc).isoformat()
@@ -56,14 +57,17 @@ def process_job(app, job):
                 record = db.get("ocr_pages", page_id) or {}
                 db.put("ocr_pages", page_id, {**record, "status": "waiting_for_provider", "attempts": int(record.get("attempts", 0)) + 1, "errorCategory": "rate_limit", "errorMessage": str(error), "nextRetryAt": next_retry, "workerId": None, "leaseUntil": 0, "updatedAt": utc_now()})
             db.update("ocr_jobs", job["id"], {"status": "waiting_for_provider", "nextRetryAt": next_retry, "error": str(error), "updatedAt": utc_now()})
+            sync_ocr_material_status(current["materialId"], job["id"])
             return False
         except AIError as error:
             if 'page_id' in locals():
                 record = db.get("ocr_pages", page_id) or {}
                 db.put("ocr_pages", page_id, {**record, "status": "failed", "attempts": int(record.get("attempts", 0)) + 1, "errorCategory": "provider", "errorMessage": str(error), "workerId": None, "leaseUntil": 0, "updatedAt": utc_now()})
             db.update("ocr_jobs", job["id"], {"status": "partially_completed" if done else "failed", "error": str(error), "updatedAt": utc_now()})
+            sync_ocr_material_status(current["materialId"], job["id"])
             return False
         db.update("ocr_jobs", job["id"], {"status": "completed", "completed": int(current.get("total", 0)), "pendingPages": [], "updatedAt": utc_now(), "workerId": None, "leaseUntil": 0})
+        sync_ocr_material_status(current["materialId"], job["id"])
         material = db.get("materials", current["materialId"])
         latest = db.get("ocr_jobs", job["id"])
         if material and not material.get("summary") and (latest or {}).get("summaryStatus") != "completed":

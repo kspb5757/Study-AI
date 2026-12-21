@@ -1,6 +1,7 @@
 """Helpers for reading chunked study materials with legacy text fallback."""
 
 from services.db import get_db
+from utils import utc_now
 from services.extractor import chunk_text, split_into_pages
 
 DEFAULT_MAX_TEXT_CHARS = 200_000
@@ -20,6 +21,25 @@ def ocr_page_states(job_id):
         elif status == "failed": states["failed"] += 1; states["failedPages"].append(page)
         else: states["pending"] += 1; states["pendingPages"].append(page)
     states["progress"] = round(states["completed"] * 100 / states["total"]) if states["total"] else 100
+    return states
+
+def sync_ocr_material_status(material_id, job_id):
+    """Persist material OCR status from authoritative page records."""
+    db = get_db(); states = ocr_page_states(job_id)
+    if not states["total"]: return states
+    if states["completed"] == states["total"]:
+        status, updates = "completed", {"status": "completed", "completedAt": utc_now(), "pendingPages": []}
+    elif states["waiting"]:
+        status, updates = "paused", {"status": "paused"}
+    elif states["failed"] and not states["pending"] and not states["processing"]:
+        status, updates = "partially_failed", {"status": "partially_failed"}
+    elif states["failed"] and (states["pending"] or states["processing"]):
+        status, updates = "partially_failed", {"status": "partially_failed"}
+    else:
+        status, updates = "processing", {"status": "processing"}
+    current = db.get("materials", material_id) or {}
+    if current.get("status") != status or (status == "completed" and not current.get("completedAt")):
+        db.update("materials", material_id, updates)
     return states
 
 
