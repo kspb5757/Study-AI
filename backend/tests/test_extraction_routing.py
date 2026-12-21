@@ -40,3 +40,21 @@ def test_txt_bypasses_ocr(client, app, monkeypatch):
     assert response.status_code == 201
     assert not calls
     assert not app.extensions["studyai_db"].query("ocr_jobs")
+
+
+def test_uploaded_material_detail_uses_canonical_id(client, app, monkeypatch):
+    token = register_user(client, email="canonical@example.test")["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    response = client.post(
+        "/api/materials/upload",
+        headers=headers,
+        data={"file": (io.BytesIO(b"native notes for retrieval"), "notes.txt")},
+    )
+    assert response.status_code == 201
+    material_id = response.get_json()["id"]
+    listed = client.get("/api/materials", headers=headers).get_json()
+    assert any(item["id"] == material_id and item["status"] == "uploaded" for item in listed)
+    detail = client.get(f"/api/materials/{material_id}", headers=headers)
+    assert detail.status_code == 200
+    assert detail.get_json()["id"] == material_id
+    assert "native notes" in detail.get_json()["text"]

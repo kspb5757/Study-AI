@@ -2,6 +2,30 @@ import { mockRequest } from './mockApi.js'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 
+function materialIdFromPath(path) {
+  const match = path.match(/^\/materials\/([^/]+)/)
+  return match ? decodeURIComponent(match[1]) : null
+}
+
+function safeDiagnosticBody(payload) {
+  if (!payload || typeof payload !== 'object') return payload
+  const blocked = new Set(['text', 'summary', 'summaries', 'flashcards', 'flashcardSets', 'preview'])
+  return Object.fromEntries(Object.entries(payload).map(([key, value]) => [key, blocked.has(key) ? '[redacted]' : value]))
+}
+
+function logApiFailure(method, path, status, body) {
+  // Diagnostics intentionally contain no Authorization header or token. They
+  // are useful in browser DevTools for tracing stale material IDs and routes.
+  console.error('[StudyAI API failure]', {
+    method,
+    url: `${API_URL}${path}`,
+    status,
+    responseBody: safeDiagnosticBody(body),
+    materialId: materialIdFromPath(path),
+    authenticated: Boolean(localStorage.getItem('studyai_token')),
+  })
+}
+
 function expireSession() {
   localStorage.removeItem('studyai_token')
   localStorage.removeItem('studyai_user')
@@ -36,7 +60,9 @@ async function request(method, path, body) {
   if (!response.ok) {
     if (response.status === 401 && token && path !== '/auth/login' && path !== '/auth/register') expireSession()
     let message = `Request failed (${response.status})`
-    try { const payload = await response.json(); message = payload.message || payload.error || message } catch { /* response has no JSON body */ }
+    let payload = null
+    try { payload = await response.json(); message = payload.message || payload.error || message } catch { /* response has no JSON body */ }
+    logApiFailure(method, path, response.status, payload)
     throw new Error(message)
   }
   if (response.status === 204) return null
@@ -75,7 +101,9 @@ export async function uploadMaterial(file, onProgress = () => {}) {
       if (xhr.status < 200 || xhr.status >= 300) {
         if (xhr.status === 401 && token) expireSession()
         let message = `Request failed (${xhr.status})`
-        try { const payload = JSON.parse(xhr.responseText); message = payload.message || payload.error || message } catch { /* response has no JSON body */ }
+        let payload = null
+        try { payload = JSON.parse(xhr.responseText); message = payload.message || payload.error || message } catch { /* response has no JSON body */ }
+        logApiFailure('POST', '/materials/upload', xhr.status, payload)
         reject(new Error(message))
         return
       }

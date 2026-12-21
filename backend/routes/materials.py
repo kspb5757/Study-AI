@@ -67,7 +67,10 @@ def owned_material(material_id):
     return material
 
 def require_ready(material):
-    if material.get("status", "ready") != "ready":
+    # Materials use `uploaded`/`completed` for extraction readiness while
+    # older records and the summary worker may use `ready`. Keep all canonical
+    # completed states usable by learning endpoints.
+    if material.get("status", "ready") not in {"ready", "uploaded", "completed"}:
         return jsonify(error="Still reading your notes. Please wait until OCR is complete."), 409
     return None
 

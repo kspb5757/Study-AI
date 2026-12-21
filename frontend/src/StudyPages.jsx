@@ -121,7 +121,11 @@ export function MaterialsPage() {
       setProgress(100)
       setRetryFile(null)
       setUploadedMaterial(uploaded)
-      if (uploaded.status === 'needs_ocr' || uploaded.status === 'processing') await readOcr(file, uploaded)
+      // Server-created OCR jobs own PDF processing. The browser fallback is only
+      // used for the legacy needs_ocr response; otherwise it would OCR native
+      // pages a second time and display a misleading page-by-page loop.
+      if (uploaded.status === 'needs_ocr') await readOcr(file, uploaded)
+      else if (uploaded.status === 'processing') await watchOcr(uploaded)
       await loadMaterials()
       showToast('Your file was uploaded.')
     } catch (error) {
@@ -133,6 +137,31 @@ export function MaterialsPage() {
       setUploading(false)
       if (inputRef.current) inputRef.current.value = ''
     }
+  }
+
+  async function watchOcr(material) {
+    ocrCancelled.current = false
+    setOcrError('')
+    const total = Number(material.pageCount || 1)
+    setOcrProgress({ done: 0, total, failed: [] })
+    let active = true
+    while (active && !ocrCancelled.current) {
+      const status = await getOcrStatus(material.id)
+      setOcrStatus(status)
+      const failed = status.failedPages || []
+      setOcrProgress({ done: Number(status.completed || status.done || 0), total: Number(status.total || total), failed })
+      if (status.status === 'completed' || status.completed >= status.total) {
+        setOcrProgress(null)
+        showToast('Your notes were read successfully.')
+        return
+      }
+      if (status.status === 'failed' || (status.failed > 0 && !status.pending?.length && !status.processing && !status.waiting)) {
+        setOcrProgress(null)
+        return
+      }
+      await new Promise((resolve) => window.setTimeout(resolve, 3000))
+    }
+    setOcrProgress(null)
   }
 
   async function readOcr(file, material) {
@@ -192,7 +221,7 @@ export function MaterialsPage() {
     </header>
 
     <section className={`upload-zone ${dragging ? 'is-dragging' : ''} ${uploading ? 'is-uploading' : ''}`} onDragEnter={(event) => { event.preventDefault(); setDragging(true) }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false) }} onDrop={(event) => { event.preventDefault(); setDragging(false); acceptFile(event.dataTransfer.files?.[0]) }} aria-label="Upload study notes">
-      <input ref={inputRef} className="visually-hidden" tabIndex={-1} type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => acceptFile(event.target.files?.[0])} />
+      <input ref={inputRef} className="visually-hidden" tabIndex={-1} type="file" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,image/png,image/jpeg,image/webp,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => acceptFile(event.target.files?.[0])} />
       <span className="upload-mark" aria-hidden="true">ï¼‹</span>
       <div className="upload-copy"><h2>{uploading ? 'Uploading...' : 'Add a set of notes'}</h2><p>{uploading ? 'Reading your file, this can take a few minutes.' : `Drop a file here, or browse your device. PDF, DOCX, TXT, PNG, JPG up to ${MAX_UPLOAD_MB} MB.`}</p>{ocrProgress && <p>Reading page {Math.min(ocrProgress.done + 1, ocrProgress.total)} of {ocrProgress.total} · {ocrProgress.failed.length ? `Failed pages: ${ocrProgress.failed.join(', ')}` : 'You can leave this page; we\'ll keep reading.'}</p>}{ocrStatus?.status === 'waiting_for_provider' && <div role="status"><p>AI provider temporarily rate-limited OCR processing.</p><p>OCR temporarily paused. Processing will resume after the provider cooldown.</p><p>{cooldownSeconds ? `Estimated retry in ${cooldownSeconds}s.` : 'Cooldown expired; refreshing status.'} Completed: {ocrStatus.completed}/{ocrStatus.total}. Remaining: {remainingPages}. Failed: {ocrStatus.failed || 0}.</p></div>}{ocrStatus?.status === 'completed' && <p role="status">Document successfully processed.</p>}{ocrStatus?.failed > 0 && ocrStatus?.status !== 'waiting_for_provider' && <p role="alert">Some pages could not be processed. You can retry them.</p>}{ocrError && <p role="alert">{ocrError}</p>}</div>
       {!uploading && !ocrProgress && <button className="ui-button secondary-button" type="button" onClick={() => inputRef.current?.click()}>Upload notes</button>}
