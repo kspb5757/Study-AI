@@ -1,4 +1,5 @@
 import os
+import tempfile
 
 from flask import Flask, jsonify
 from flask_cors import CORS
@@ -27,6 +28,9 @@ def create_app(config_object=None):
     if jwt_secret == "dev-only-change-me" or len(jwt_secret_bytes) < 32:
         raise RuntimeError("Set a private JWT_SECRET of at least 32 bytes before starting the Firestore-backed API.")
     app.config["MAX_CONTENT_LENGTH"] = int(app.config.get("MAX_UPLOAD_MB", 50)) * 1024 * 1024
+    if app.config.get("TESTING") and not (isinstance(config_object, dict) and config_object.get("STORAGE_PATH")):
+        app.config["STORAGE_PATH"] = tempfile.mkdtemp(prefix="studyai-test-storage-")
+        app.config["STORAGE_BACKEND"] = "memory"
     origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
     extra = app.config.get("CORS_ORIGINS", "")
     if isinstance(extra, str):

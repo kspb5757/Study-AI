@@ -18,6 +18,7 @@ class Config:
     OCR_SYNC_MAX_PAGES = int(os.getenv("OCR_SYNC_MAX_PAGES", "10"))
     OCR_MIN_CHARS = int(os.getenv("OCR_MIN_CHARS", "40"))
     OCR_MODE = os.getenv("OCR_MODE", "server").strip().lower()
+    OCR_VERTEX_FALLBACK = os.getenv("OCR_VERTEX_FALLBACK", "true").strip().lower() in {"1", "true", "yes", "on"}
     SUMMARY_PROVIDER = os.getenv("SUMMARY_PROVIDER", "").strip().lower()
     SUMMARY_MODEL = os.getenv("SUMMARY_MODEL", "").strip()
     AI_VERTEX_FALLBACK = os.getenv("AI_VERTEX_FALLBACK", "true").strip().lower() in {"1", "true", "yes", "on"}
@@ -33,3 +34,7 @@ class Config:
     AI_RATE_WINDOW_SECONDS = int(os.getenv("AI_RATE_WINDOW_SECONDS", "3600"))
     JWT_DAYS = 7
     BASE_DIR = Path(__file__).resolve().parent
+    STORAGE_BACKEND = os.getenv("STORAGE_BACKEND", "local").strip().lower()
+    STORAGE_PATH = os.getenv("STORAGE_PATH", str(BASE_DIR / "storage"))
+    OCR_WORKER_POLL_SECONDS = int(os.getenv("OCR_WORKER_POLL_SECONDS", "10"))
+    OCR_WORKER_LEASE_SECONDS = int(os.getenv("OCR_WORKER_LEASE_SECONDS", "120"))

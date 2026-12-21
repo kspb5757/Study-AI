@@ -19,6 +19,8 @@ COLLECTIONS = (
     "remediations",
     "conversations",
     "exam_plans",
+    "ocr_jobs",
+    "ocr_pages",
 )
 
 
@@ -54,6 +56,12 @@ class LocalDB:
     def add_many(self, col, docs):
         return [self.add(col, document) for document in docs]
 
+    def put(self, col, record_id, data):
+        with self._lock:
+            self._data.setdefault(col, {})[str(record_id)] = deepcopy(data)
+            self._save()
+        return str(record_id)
+
     def get(self, col, record_id):
         with self._lock:
             data = self._data.get(col, {}).get(str(record_id))
@@ -84,6 +92,28 @@ class LocalDB:
                     rows.append({"id": record_id, **deepcopy(data)})
             return rows
 
+    def claim_ocr_job(self, job_id, worker_id, lease_seconds=120):
+        """Atomic only within this LocalDB process; use Firestore for multi-process claims."""
+        import time
+        with self._lock:
+            row = self._data.get("ocr_jobs", {}).get(str(job_id))
+            if not row: return None
+            lease_until = float(row.get("leaseUntil", 0) or 0)
+            if row.get("workerId") and lease_until > time.time(): return None
+            row.update({"workerId": worker_id, "claimedAt": time.time(), "leaseUntil": time.time() + lease_seconds, "status": "processing"})
+            self._save()
+            return {"id": str(job_id), **deepcopy(row)}
+
+    def claim_ocr_page(self, page_id, worker_id, lease_seconds=120):
+        import time
+        with self._lock:
+            row = self._data.get("ocr_pages", {}).get(str(page_id))
+            if not row or row.get("status") == "completed": return None
+            if row.get("workerId") and float(row.get("leaseUntil", 0) or 0) > time.time(): return None
+            row.update({"status": "processing", "workerId": worker_id, "claimedAt": time.time(), "leaseUntil": time.time() + lease_seconds, "updatedAt": time.time()})
+            self._save()
+            return {"id": str(page_id), **deepcopy(row)}
+
 
 class FirestoreDB:
     def __init__(self, credentials_path=""):
@@ -112,6 +142,10 @@ class FirestoreDB:
             batch.commit()
         return ids
 
+    def put(self, col, record_id, data):
+        self.client.collection(col).document(str(record_id)).set(deepcopy(data))
+        return str(record_id)
+
     def get(self, col, record_id):
         snapshot = self.client.collection(col).document(str(record_id)).get()
         if not snapshot.exists:
@@ -137,6 +171,41 @@ class FirestoreDB:
         for key, value in filters.items():
             query = query.where(key, "==", value)
         return [{"id": snapshot.id, **(snapshot.to_dict() or {})} for snapshot in query.stream()]
+
+    def claim_ocr_job(self, job_id, worker_id, lease_seconds=120):
+        import time
+        from firebase_admin import firestore
+        reference = self.client.collection("ocr_jobs").document(str(job_id))
+        transaction = self.client.transaction()
+        @firestore.transactional
+        def claim(transaction):
+            snapshot = reference.get(transaction=transaction)
+            if not snapshot.exists: return None
+            row = snapshot.to_dict() or {}
+            if row.get("workerId") and float(row.get("leaseUntil", 0) or 0) > time.time(): return None
+            update = {"workerId": worker_id, "claimedAt": time.time(), "leaseUntil": time.time() + lease_seconds, "status": "processing"}
+            transaction.update(reference, update)
+            row.update(update)
+            return {"id": snapshot.id, **row}
+        return claim(transaction)
+
+    def claim_ocr_page(self, page_id, worker_id, lease_seconds=120):
+        import time
+        from firebase_admin import firestore
+        reference = self.client.collection("ocr_pages").document(str(page_id))
+        transaction = self.client.transaction()
+        @firestore.transactional
+        def claim(transaction):
+            snapshot = reference.get(transaction=transaction)
+            if not snapshot.exists: return None
+            row = snapshot.to_dict() or {}
+            if row.get("status") == "completed": return None
+            if row.get("workerId") and float(row.get("leaseUntil", 0) or 0) > time.time(): return None
+            update = {"status": "processing", "workerId": worker_id, "claimedAt": time.time(), "leaseUntil": time.time() + lease_seconds, "updatedAt": time.time()}
+            transaction.update(reference, update)
+            row.update(update)
+            return {"id": snapshot.id, **row}
+        return claim(transaction)
 
 
 def create_db(config):

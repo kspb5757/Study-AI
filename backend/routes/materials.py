@@ -3,6 +3,8 @@ import unicodedata
 import threading
 import tempfile
 import os
+import time
+import uuid
 
 from flask import Blueprint, current_app, g, jsonify, request, after_this_request
 from werkzeug.utils import secure_filename
@@ -11,8 +13,9 @@ from routes.auth import login_required
 from services.groq_service import AIError, AIRateLimitError, build_context, call_groq_json
 from services.db import get_db
 from services.extractor import chunk_text, extract_text, classify_pdf
-from services.materials_store import DEFAULT_MAX_TEXT_CHARS, full_text, get_chunks, get_pages, replace_page_chunks
+from services.materials_store import DEFAULT_MAX_TEXT_CHARS, full_text, get_chunks, get_pages, replace_page_chunks, ocr_page_states
 from services.ocr import transcribe_page, render_page
+from services.document_storage import save_document, delete_document
 from services.modes import DEFAULT_MODE, MODES, flashcard_mode_instructions, mode_instructions, summary_mode_instructions
 from utils import utc_now
 
@@ -176,12 +179,24 @@ def upload_material():
             return jsonify(error=f"This scanned file has {page_count} pages. You can read up to 60 pages at a time; split the file and upload the parts."), 413
         db = get_db()
         material_id = db.add("materials", {"userId": g.user_id, "title": title, "subject": title, "filename": filename, "createdAt": utc_now(), "preview": "", "pageCount": page_count, "pageKind": "page", "source": "ocr", "status": "needs_ocr", "pendingPages": pending_pages, "ocrConfidence": {}, "topics": [], "summary": None, "flashcards": None})
+        try:
+            storage_key = save_document(temp_path, material_id, extension)
+            db.update("materials", material_id, {"storageKey": storage_key})
+        except Exception as error:
+            current_app.logger.error("Could not persist OCR source document: %s", type(error).__name__)
+            db.delete("materials", material_id)
+            return jsonify(error="The uploaded document could not be stored safely."), 500
+        job_id = db.add("ocr_jobs", {"userId": g.user_id, "materialId": material_id, "status": "pending", "total": page_count, "completed": len(pages), "failed": 0, "pendingPages": pending_pages, "failedPages": [], "summaryStatus": "pending", "createdAt": utc_now(), "updatedAt": utc_now(), "error": None})
+        db.update("materials", material_id, {"ocrJobId": job_id})
+        for page_number in range(1, page_count + 1):
+            page_status = "pending" if page_number in pending_pages else "completed"
+            db.put("ocr_pages", f"{job_id}-{page_number}", {"pageId": f"{job_id}-{page_number}", "jobId": job_id, "materialId": material_id, "pageNumber": page_number, "status": page_status, "extractedText": None, "confidence": 1 if page_status == "completed" else None, "attempts": 0, "errorCategory": None, "errorMessage": None, "createdAt": utc_now(), "updatedAt": utc_now(), "nextRetryAt": None})
         text_chunks = []
         for entry in pages:
             for index, text in enumerate(chunk_text(entry["text"])):
                 text_chunks.append({"userId": g.user_id, "materialId": material_id, "page": entry["page"], "index": index, "text": text, "method": "pypdf", "confidence": 1})
         if text_chunks: db.add_many("chunks", text_chunks)
-        return jsonify(id=material_id, title=title, status="needs_ocr", pageCount=page_count), 201
+        return jsonify(id=material_id, title=title, status="needs_ocr", pageCount=page_count, jobId=job_id), 201
     if not pages:
         if extension == "pdf":
             message = "This PDF looks scanned and has no selectable text. OCR isn't supported yet."
@@ -208,6 +223,13 @@ def upload_material():
         "summary": None,
         "flashcards": None,
     })
+    try:
+        storage_key = save_document(temp_path, material_id, extension)
+        db.update("materials", material_id, {"storageKey": storage_key})
+    except Exception as error:
+        current_app.logger.error("Could not persist source document: %s", type(error).__name__)
+        db.delete("materials", material_id)
+        return jsonify(error="The uploaded document could not be stored safely."), 500
     chunk_documents = []
     chunk_index = 0
     for entry in pages:
@@ -235,9 +257,16 @@ def ocr_page(material_id):
     data = uploaded.read(); mime = uploaded.mimetype or ""
     if len(data) > 3 * 1024 * 1024: return jsonify(error="Page images must be 3 MB or smaller."), 413
     if mime not in {"image/jpeg", "image/png"}: return jsonify(error="Page images must be JPEG or PNG."), 400
+    job = next(iter(get_db().query("ocr_jobs", materialId=material_id)), None)
+    if job and str(page) not in {str(item) for item in (job.get("pendingPages") or [])}:
+        return jsonify(page=page, text=next((item["text"] for item in get_pages(material_id) if item["page"] == page), ""), confidence=(material.get("ocrConfidence") or {}).get(str(page)), duplicate=True)
     try: result = transcribe_page(data, mime)
-    except AIRateLimitError as error: return jsonify(error=str(error)), 429
-    except AIError as error: return jsonify(error=str(error)), 502
+    except AIRateLimitError as error:
+        if job: get_db().update("ocr_jobs", job["id"], {"status": "waiting_for_provider", "error": str(error), "updatedAt": utc_now()})
+        return jsonify(error=str(error)), 429
+    except AIError as error:
+        if job: get_db().update("ocr_jobs", job["id"], {"status": "partially_completed", "failed": int(job.get("failed", 0)) + 1, "failedPages": list(dict.fromkeys([*(job.get("failedPages") or []), page])), "error": str(error), "updatedAt": utc_now()})
+        return jsonify(error=str(error)), 502
     replace_page_chunks(material_id, g.user_id, page, result["text"])
     confidence = dict(material.get("ocrConfidence") or {}); confidence[str(page)] = result["confidence"]
     pending = [item for item in (material.get("pendingPages") or []) if int(item) != page]
@@ -245,6 +274,9 @@ def ocr_page(material_id):
     if not pending:
         updates.update({"status": "ready", "preview": full_text(material_id, max_chars=PREVIEW_CHARS)})
     get_db().update("materials", material_id, updates)
+    if job:
+        get_db().put("ocr_pages", f"{job['id']}-{page}", {"pageId": f"{job['id']}-{page}", "jobId": job["id"], "materialId": material_id, "pageNumber": page, "status": "completed", "extractedText": result["text"], "confidence": result["confidence"], "attempts": 1, "errorCategory": None, "errorMessage": None, "updatedAt": utc_now()})
+        get_db().update("ocr_jobs", job["id"], {"status": "completed" if not pending else "processing", "completed": int(job.get("total", 0)) - len(pending), "pendingPages": pending, "updatedAt": utc_now()})
     return jsonify(page=page, text=result["text"], confidence=result["confidence"])
 
 @materials_bp.get("/<material_id>/ocr/status")
@@ -252,8 +284,32 @@ def ocr_page(material_id):
 def ocr_status(material_id):
     material = owned_material(material_id)
     if not material: return jsonify(error="Material not found."), 404
-    total = int(material.get("pageCount", 0)); pending = material.get("pendingPages") or []
-    return jsonify(status=material.get("status", "ready"), done=max(0, total - len(pending)), total=total, failedPages=material.get("failedPages", []))
+    job = next(iter(get_db().query("ocr_jobs", materialId=material_id)), None) or {}
+    states = ocr_page_states(job.get("id")) if job else {"total": 0, "completed": 0, "pending": 0, "processing": 0, "waiting": 0, "failed": 0, "pendingPages": [], "failedPages": [], "waitingPages": [], "progress": 100}
+    status = "completed" if states["total"] and states["completed"] == states["total"] else ("failed" if states["failed"] and not states["pending"] and not states["processing"] and not states["waiting"] else job.get("status", material.get("status", "ready")))
+    return jsonify(jobId=job.get("id"), materialId=material_id, status=status, done=states["completed"], completed=states["completed"], total=states["total"] or int(material.get("pageCount", 0)), pending=states["pendingPages"], pendingPages=states["pendingPages"], processing=states["processing"], waiting=states["waiting"], failed=states["failed"], failedPages=states["failedPages"], progress=states["progress"], nextRetryAt=job.get("nextRetryAt"), error=job.get("error"))
+
+@materials_bp.post("/<material_id>/ocr/retry")
+@login_required
+def retry_ocr(material_id):
+    material = owned_material(material_id)
+    if not material: return jsonify(error="Material not found."), 404
+    job = next(iter(get_db().query("ocr_jobs", materialId=material_id)), None)
+    if not job: return jsonify(error="No OCR job exists for this material."), 404
+    body = request.get_json(silent=True) or {}
+    requested = body.get("pages")
+    states = ocr_page_states(job["id"])
+    failed = set(states["failedPages"])
+    selected = set(int(page) for page in requested) if isinstance(requested, list) else failed
+    selected &= failed
+    pending = list(dict.fromkeys([*(job.get("pendingPages") or []), *sorted(selected)]))
+    get_db().update("ocr_jobs", job["id"], {"status": "pending", "pendingPages": pending, "failedPages": [page for page in failed if page not in selected], "error": None, "nextRetryAt": None, "updatedAt": utc_now()})
+    get_db().update("materials", material_id, {"status": "needs_ocr", "pendingPages": pending})
+    for page in selected:
+        record = get_db().get("ocr_pages", f"{job['id']}-{page}") or {}
+        record.update({"status": "pending", "errorCategory": None, "errorMessage": None, "nextRetryAt": None, "updatedAt": utc_now()})
+        get_db().put("ocr_pages", f"{job['id']}-{page}", record)
+    return jsonify(jobId=job["id"], status="pending", pendingPages=pending, failedPages=[page for page in failed if page not in selected])
 
 @materials_bp.get("/<material_id>/pages")
 @login_required
@@ -339,9 +395,11 @@ def update_material(material_id):
 @materials_bp.delete("/<material_id>")
 @login_required
 def delete_material(material_id):
-    if not owned_material(material_id):
+    material = owned_material(material_id)
+    if not material:
         return jsonify(error="Material not found."), 404
     db = get_db()
+    delete_document(material.get("storageKey"))
     for chunk in db.query("chunks", materialId=material_id):
         db.delete("chunks", chunk["id"])
     db.delete("materials", material_id)

@@ -5,6 +5,23 @@ from services.extractor import chunk_text, split_into_pages
 
 DEFAULT_MAX_TEXT_CHARS = 200_000
 
+def ocr_page_states(job_id):
+    """Aggregate authoritative OCR page records for a job."""
+    rows = get_db().query("ocr_pages", jobId=job_id)
+    rows.sort(key=lambda row: int(row.get("pageNumber", 0)))
+    states = {"total": len(rows), "completed": 0, "pending": 0, "processing": 0, "waiting": 0, "failed": 0,
+              "pendingPages": [], "failedPages": [], "waitingPages": []}
+    for row in rows:
+        status = row.get("status", "pending")
+        page = int(row.get("pageNumber", 0))
+        if status == "completed": states["completed"] += 1
+        elif status == "processing": states["processing"] += 1
+        elif status == "waiting_for_provider": states["waiting"] += 1; states["waitingPages"].append(page)
+        elif status == "failed": states["failed"] += 1; states["failedPages"].append(page)
+        else: states["pending"] += 1; states["pendingPages"].append(page)
+    states["progress"] = round(states["completed"] * 100 / states["total"]) if states["total"] else 100
+    return states
+
 
 def page_label(page, page_kind="page"):
     """Format a 1-based page or pseudo-page reference."""
