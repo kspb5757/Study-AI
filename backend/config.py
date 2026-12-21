@@ -16,6 +16,10 @@ class Config:
     OCR_MAX_PAGES = int(os.getenv("OCR_MAX_PAGES", "60"))
     OCR_DPI = int(os.getenv("OCR_DPI", "130"))
     OCR_SYNC_MAX_PAGES = int(os.getenv("OCR_SYNC_MAX_PAGES", "10"))
+    OCR_MIN_CHARS = int(os.getenv("OCR_MIN_CHARS", "40"))
+    OCR_MODE = os.getenv("OCR_MODE", "server").strip().lower()
+    SUMMARY_PROVIDER = os.getenv("SUMMARY_PROVIDER", "").strip().lower()
+    SUMMARY_MODEL = os.getenv("SUMMARY_MODEL", "").strip()
     AI_VERTEX_FALLBACK = os.getenv("AI_VERTEX_FALLBACK", "true").strip().lower() in {"1", "true", "yes", "on"}
     VERTEXAI_PROJECT = os.getenv("VERTEXAI_PROJECT", os.getenv("GOOGLE_CLOUD_PROJECT", ""))
     VERTEXAI_LOCATION = os.getenv("VERTEXAI_LOCATION", os.getenv("GOOGLE_CLOUD_LOCATION", "global"))

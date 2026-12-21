@@ -51,6 +51,7 @@ def transcribe_page(image_bytes, mime_type="image/jpeg", retries=2):
                 raise AIRateLimitError("OCR is rate-limited. Please wait and try again.") from error
             raise
         except Exception as error:
+            current_app.logger.exception("Groq OCR request failed (%s)", type(error).__name__)
             raise AIError("The OCR service could not complete this request. Please try again.") from error
     else:
         try:

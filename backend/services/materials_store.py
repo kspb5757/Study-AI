@@ -100,12 +100,13 @@ def get_pages(material_id, from_page=None, to_page=None):
     return result
 
 
-def replace_page_chunks(material_id, user_id, page, text):
+def replace_page_chunks(material_id, user_id, page, text, method="groq-vision", confidence=None):
     db = get_db()
     for row in db.query("chunks", materialId=material_id, page=page):
         db.delete("chunks", row["id"])
     documents = [{"userId": user_id, "materialId": material_id, "page": page,
-                  "index": 0, "text": part} for part in chunk_text(text)]
+                  "index": 0, "text": part, "method": method,
+                  "confidence": confidence} for part in chunk_text(text)]
     if documents:
         existing = db.query("chunks", materialId=material_id)
         offset = max([int(row.get("index", -1)) for row in existing if int(row.get("page", 0)) < page] or [-1]) + 1

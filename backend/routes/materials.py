@@ -10,7 +10,7 @@ from werkzeug.utils import secure_filename
 from routes.auth import login_required
 from services.groq_service import AIError, AIRateLimitError, build_context, call_groq_json
 from services.db import get_db
-from services.extractor import chunk_text, extract_text
+from services.extractor import chunk_text, extract_text, classify_pdf
 from services.materials_store import DEFAULT_MAX_TEXT_CHARS, full_text, get_chunks, get_pages, replace_page_chunks
 from services.ocr import transcribe_page, render_page
 from services.modes import DEFAULT_MODE, MODES, flashcard_mode_instructions, mode_instructions, summary_mode_instructions
@@ -126,7 +126,7 @@ def upload_material():
     original_filename = uploaded.filename
     extension = Path(original_filename).suffix.lower().lstrip(".")
     if extension not in ALLOWED_EXTENSIONS:
-        return jsonify(error="Choose a PDF, DOCX, TXT, PNG, JPG, or WEBP file."), 400
+        return jsonify(error="Choose a PDF, DOCX, or TXT file; PNG, JPG, JPEG, and WEBP images are also supported."), 400
     clean_name = "".join(character for character in original_filename if unicodedata.category(character) != "Cc")
     basename = clean_name.replace("\\", "/").rsplit("/", 1)[-1].strip()
     original_stem = Path(basename).stem.strip()
@@ -151,24 +151,36 @@ def upload_material():
         except FileNotFoundError: pass
         return response
     if extension in {"png", "jpg", "jpeg", "webp"}:
-        page_count, pages, ocr_needed = 1, [], True
+        page_count, pages, pending_pages, ocr_needed = 1, [], [1], True
     else:
         try:
-            pages = extract_text(Path(temp_path))
-            ocr_needed = extension == "pdf" and (not pages or sum(len(entry["text"]) for entry in pages) / max(1, len(pages)) < 40)
-            if ocr_needed:
+            if extension == "pdf":
+                classified = classify_pdf(Path(temp_path).read_bytes(), current_app.config.get("OCR_MIN_CHARS", 40))
+                pages = [entry for entry in classified if entry["kind"] == "text"]
+                pending_pages = [entry["page"] for entry in classified if entry["kind"] == "scan"]
+                ocr_needed = bool(pending_pages)
                 from pypdf import PdfReader
                 page_count = len(PdfReader(temp_path).pages)
             else:
+                pages = extract_text(Path(temp_path))
+                pending_pages = []
+                ocr_needed = False
                 page_count = max(entry["page"] for entry in pages) if pages else 0
         except Exception as error:
             current_app.logger.info("Unable to extract uploaded file: %s", error)
+            if extension == "pdf":
+                return jsonify(error="This PDF looks scanned and has no selectable text. OCR isn't supported yet."), 400
             return jsonify(error="The file could not be read. Check the file and try again."), 400
     if ocr_needed:
         if page_count > current_app.config.get("OCR_MAX_PAGES", 60):
             return jsonify(error=f"This scanned file has {page_count} pages. You can read up to 60 pages at a time; split the file and upload the parts."), 413
         db = get_db()
-        material_id = db.add("materials", {"userId": g.user_id, "title": title, "subject": title, "filename": filename, "createdAt": utc_now(), "preview": "", "pageCount": page_count, "pageKind": "page", "source": "ocr", "status": "needs_ocr", "ocrConfidence": {}, "topics": [], "summary": None, "flashcards": None})
+        material_id = db.add("materials", {"userId": g.user_id, "title": title, "subject": title, "filename": filename, "createdAt": utc_now(), "preview": "", "pageCount": page_count, "pageKind": "page", "source": "ocr", "status": "needs_ocr", "pendingPages": pending_pages, "ocrConfidence": {}, "topics": [], "summary": None, "flashcards": None})
+        text_chunks = []
+        for entry in pages:
+            for index, text in enumerate(chunk_text(entry["text"])):
+                text_chunks.append({"userId": g.user_id, "materialId": material_id, "page": entry["page"], "index": index, "text": text, "method": "pypdf", "confidence": 1})
+        if text_chunks: db.add_many("chunks", text_chunks)
         return jsonify(id=material_id, title=title, status="needs_ocr", pageCount=page_count), 201
     if not pages:
         if extension == "pdf":
@@ -228,8 +240,20 @@ def ocr_page(material_id):
     except AIError as error: return jsonify(error=str(error)), 502
     replace_page_chunks(material_id, g.user_id, page, result["text"])
     confidence = dict(material.get("ocrConfidence") or {}); confidence[str(page)] = result["confidence"]
-    get_db().update("materials", material_id, {"ocrConfidence": confidence})
+    pending = [item for item in (material.get("pendingPages") or []) if int(item) != page]
+    updates = {"ocrConfidence": confidence, "pendingPages": pending}
+    if not pending:
+        updates.update({"status": "ready", "preview": full_text(material_id, max_chars=PREVIEW_CHARS)})
+    get_db().update("materials", material_id, updates)
     return jsonify(page=page, text=result["text"], confidence=result["confidence"])
+
+@materials_bp.get("/<material_id>/ocr/status")
+@login_required
+def ocr_status(material_id):
+    material = owned_material(material_id)
+    if not material: return jsonify(error="Material not found."), 404
+    total = int(material.get("pageCount", 0)); pending = material.get("pendingPages") or []
+    return jsonify(status=material.get("status", "ready"), done=max(0, total - len(pending)), total=total, failedPages=material.get("failedPages", []))
 
 @materials_bp.get("/<material_id>/pages")
 @login_required

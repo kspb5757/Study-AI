@@ -78,6 +78,15 @@ def extract_text(file):
     else:
         raise ValueError("Choose a PDF, DOCX, or TXT file.")
 
+def classify_pdf(contents, min_chars=40):
+    """Classify every PDF page while preserving real page numbers."""
+    reader = PdfReader(BytesIO(contents))
+    result = []
+    for number, page in enumerate(reader.pages, start=1):
+        text = clean_whitespace(page.extract_text() or "")
+        result.append({"page": number, "text": text, "kind": "text" if len(text) >= min_chars else "scan"})
+    return result
+
 
 def chunk_text(text, size=1500, overlap=150):
     """Split text into bounded chunks with overlap, preferring word boundaries."""
