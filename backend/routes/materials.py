@@ -362,7 +362,7 @@ def get_material(material_id):
         "summaries": material.get("summaries") or {},
         "flashcards": material.get("flashcards"),
         "flashcardSets": material.get("flashcardSets") or {},
-        "status": material.get("status", "ready"),
+        "status": material.get("status", "uploaded"),
         "source": material.get("source"),
     })
 
