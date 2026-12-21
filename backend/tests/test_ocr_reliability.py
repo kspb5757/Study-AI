@@ -1,5 +1,6 @@
 from services.db import LocalDB
 from services.materials_store import ocr_page_states
+from services.ocr import _set_provider_cooldown, provider_cooldown_seconds
 
 
 def test_page_state_aggregation_is_consistent(monkeypatch):
@@ -31,3 +32,11 @@ def test_completed_page_cannot_be_claimed_again():
     db = LocalDB()
     db.put("ocr_pages", "job-1-1", {"status": "completed"})
     assert db.claim_ocr_page("job-1-1", "worker-a") is None
+
+
+def test_provider_cooldown_is_shared_and_persisted(app):
+    with app.app_context():
+        _set_provider_cooldown(60)
+        assert provider_cooldown_seconds() > 0
+        saved = app.extensions["studyai_db"].get("provider_limits", "groq:ocr")
+        assert saved["cooldownUntil"] > 0

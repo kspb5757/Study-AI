@@ -21,6 +21,7 @@ COLLECTIONS = (
     "exam_plans",
     "ocr_jobs",
     "ocr_pages",
+    "provider_limits",
 )
 
 

@@ -4,10 +4,12 @@ import os
 import httpx
 import random
 import time
+from datetime import datetime, timezone
 from io import BytesIO
 from flask import current_app, g
 from services.groq_service import AIError, AIRateLimitError, _parse_json
 from services.rate_limit import RateLimitExceeded, consume_ai_call
+from services.db import get_db
 
 def _provider_error(error):
     name = type(error).__name__.lower()
@@ -30,7 +32,20 @@ def retry_after_seconds(error, default=30):
     try:
         return max(1, min(3600, int(float(value)))) if value else default
     except (TypeError, ValueError):
-        return default
+        reset = headers.get("x-ratelimit-reset-requests") or headers.get("x-ratelimit-reset") if headers else None
+        try: return max(1, min(3600, int(float(reset) - time.time()))) if reset else default
+        except (TypeError, ValueError): return default
+
+def _provider_state_key(): return f"{current_app.config.get('OCR_PROVIDER', 'groq')}:ocr"
+
+def provider_cooldown_seconds():
+    state = get_db().get("provider_limits", _provider_state_key())
+    if not state: return 0
+    try: return max(0, int(float(state.get("cooldownUntil", 0)) - time.time()))
+    except (TypeError, ValueError): return 0
+
+def _set_provider_cooldown(seconds, category="temporary_rate_limit"):
+    get_db().put("provider_limits", _provider_state_key(), {"provider": current_app.config.get("OCR_PROVIDER", "groq"), "category": category, "cooldownUntil": time.time() + max(1, seconds), "updatedAt": datetime.now(timezone.utc).isoformat()})
 
 OCR_INSTRUCTION = """You are an expert handwritten document recognition system.
 
@@ -58,6 +73,9 @@ def render_page(pdf_bytes, page_index):
 transcribe_image = lambda image_bytes: transcribe_page(image_bytes)
 
 def transcribe_page(image_bytes, mime_type="image/jpeg", retries=2):
+    cooldown = provider_cooldown_seconds()
+    if cooldown:
+        raise AIRateLimitError(f"OCR provider cooldown is active. Retry in about {cooldown} seconds.")
     try:
         consume_ai_call(getattr(g, "user_id", None), current_app.config.get("OCR_RATE_LIMIT", 150))
     except RateLimitExceeded as error:
@@ -95,7 +113,16 @@ def transcribe_page(image_bytes, mime_type="image/jpeg", retries=2):
             result = _parse_json(response.choices[0].message.content)
         except (AIRateLimitError, GroqRateLimitError) as error:
             if isinstance(error, GroqRateLimitError):
-                raise AIRateLimitError("OCR is rate-limited. Please wait and try again.") from error
+                response = getattr(error, "response", None)
+                headers = getattr(response, "headers", {}) if response else getattr(error, "headers", {})
+                category = "temporary_rate_limit"
+                detail = str(getattr(response, "text", "") or "").lower() if response else str(error).lower()
+                if any(word in detail for word in ("quota", "billing", "insufficient")):
+                    category = "quota_exhausted"
+                delay = retry_after_seconds(error, 60)
+                _set_provider_cooldown(delay, category)
+                message = "OCR quota appears exhausted; update billing or quota before retrying." if category == "quota_exhausted" else f"OCR provider rate-limited requests. Retry in about {delay} seconds."
+                raise AIRateLimitError(message) from error
             raise
         except Exception as error:
             current_app.logger.error("Groq OCR request failed: %s", type(error).__name__)

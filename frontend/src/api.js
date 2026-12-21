@@ -88,6 +88,7 @@ export async function uploadMaterial(file, onProgress = () => {}) {
 }
 export const getMaterial = (id) => request('GET', `/materials/${encodeURIComponent(id)}`)
 export const getOcrPages = (id) => request('GET', `/materials/${encodeURIComponent(id)}/pages`)
+export const getOcrStatus = (id) => request('GET', `/materials/${encodeURIComponent(id)}/ocr/status`)
 export const correctOcrPage = (id, page, text) => request('PATCH', `/materials/${encodeURIComponent(id)}/pages/${page}`, { text })
 export const finishOcr = (id) => request('POST', `/materials/${encodeURIComponent(id)}/ocr/finish`)
 export const ocrPage = (id, page, image) => { const body = new FormData(); body.append('page', page); body.append('image', image, `page-${page}.jpg`); return request('POST', `/materials/${encodeURIComponent(id)}/ocr-page`, body) }
