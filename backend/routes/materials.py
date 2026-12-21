@@ -178,7 +178,7 @@ def upload_material():
         if page_count > current_app.config.get("OCR_MAX_PAGES", 60):
             return jsonify(error=f"This scanned file has {page_count} pages. You can read up to 60 pages at a time; split the file and upload the parts."), 413
         db = get_db()
-        material_id = db.add("materials", {"userId": g.user_id, "title": title, "subject": title, "filename": filename, "createdAt": utc_now(), "preview": "", "pageCount": page_count, "pageKind": "page", "source": "ocr", "status": "needs_ocr", "pendingPages": pending_pages, "ocrConfidence": {}, "topics": [], "summary": None, "flashcards": None})
+        material_id = db.add("materials", {"userId": g.user_id, "title": title, "subject": title, "filename": filename, "createdAt": utc_now(), "preview": "", "pageCount": page_count, "pageKind": "page", "source": "ocr", "status": "processing", "pendingPages": pending_pages, "ocrConfidence": {}, "topics": [], "summary": None, "flashcards": None})
         try:
             storage_key = save_document(temp_path, material_id, extension)
             db.update("materials", material_id, {"storageKey": storage_key})
@@ -196,7 +196,7 @@ def upload_material():
             for index, text in enumerate(chunk_text(entry["text"])):
                 text_chunks.append({"userId": g.user_id, "materialId": material_id, "page": entry["page"], "index": index, "text": text, "method": "pypdf", "confidence": 1})
         if text_chunks: db.add_many("chunks", text_chunks)
-        return jsonify(id=material_id, title=title, status="needs_ocr", pageCount=page_count, jobId=job_id), 201
+        return jsonify(id=material_id, title=title, status="processing", pageCount=page_count, jobId=job_id), 201
     if not pages:
         if extension == "pdf":
             message = "This PDF looks scanned and has no selectable text. OCR isn't supported yet."
@@ -222,6 +222,7 @@ def upload_material():
         "topics": [],
         "summary": None,
         "flashcards": None,
+        "status": "uploaded",
     })
     try:
         storage_key = save_document(temp_path, material_id, extension)
@@ -249,7 +250,7 @@ def upload_material():
 @login_required
 def ocr_page(material_id):
     material = owned_material(material_id)
-    if not material or material.get("status") != "needs_ocr": return jsonify(error="Material not found."), 404
+    if not material or material.get("status") not in {"needs_ocr", "processing", "paused", "partially_failed"}: return jsonify(error="Material not found."), 404
     try: page = int(request.form.get("page", "0"))
     except ValueError: page = 0
     uploaded = request.files.get("image")

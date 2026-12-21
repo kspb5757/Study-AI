@@ -98,7 +98,11 @@ export function MaterialsPage() {
     finally { setLoading(false) }
   }
 
-  useEffect(() => { loadMaterials() }, [])
+  useEffect(() => {
+    loadMaterials()
+    const timer = window.setInterval(loadMaterials, 5000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   async function acceptFile(file) {
     const validationMessage = validateFile(file)
@@ -117,7 +121,7 @@ export function MaterialsPage() {
       setProgress(100)
       setRetryFile(null)
       setUploadedMaterial(uploaded)
-      if (uploaded.status === 'needs_ocr') await readOcr(file, uploaded)
+      if (uploaded.status === 'needs_ocr' || uploaded.status === 'processing') await readOcr(file, uploaded)
       await loadMaterials()
       showToast('Your file was uploaded.')
     } catch (error) {
