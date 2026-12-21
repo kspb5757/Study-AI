@@ -18,7 +18,7 @@ Set these service values:
 | Root Directory | `backend` |
 | Runtime | Python 3 |
 | Build Command | `pip install -r requirements.txt` |
-| Start Command | `gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 120 'app:create_app()'` |
+| Start Command | `gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 180 'app:create_app()'` |
 | Health Check Path | `/api/health` |
 
 The backend includes `.python-version` set to Python 3.11. Render supplies the
@@ -48,13 +48,13 @@ Set these values in the Render service's **Environment** page. Use your actual
 Firebase project ID and Firebase Hosting origin:
 
 ```text
-USE_LOCAL_DB=false
 FIREBASE_PROJECT_ID=your-firebase-project-id
 FIREBASE_CREDENTIALS_PATH=/etc/secrets/studyai-firebase.json
 AI_PROVIDER=groq
 AI_VERTEX_FALLBACK=false
 GROQ_MODEL=openai/gpt-oss-120b
-MAX_UPLOAD_MB=10
+MAX_UPLOAD_MB=50
+OCR_MODEL=qwen/qwen3.8-27b
 AI_RATE_LIMIT=60
 AI_RATE_WINDOW_SECONDS=3600
 CORS_ORIGINS=https://your-firebase-project-id.web.app
@@ -85,6 +85,6 @@ domains.
 
 Render's free web services spin down after 15 minutes without traffic, and the
 first request after spin-down can take about a minute to start. The service
-filesystem is ephemeral, so `USE_LOCAL_DB=false` and Firestore are required for
+filesystem is ephemeral, so Firestore is required for
 persistent user data. Review the current
 [Render service limits](https://render.com/docs/faq) before choosing a plan.

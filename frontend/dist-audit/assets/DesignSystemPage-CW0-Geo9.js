@@ -1,0 +1,1 @@
+import{u as e,r as t,j as s,N as a}from"./index-Cw19P_vJ.js";function c(){e();const[r,o]=t.useState("Materials"),[u,n]=t.useState(!1),[i,p]=t.useState(0);return s.jsx(a,{to:"/login",replace:!0})}export{c as default};

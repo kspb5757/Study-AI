@@ -7,12 +7,8 @@ import { useToast } from './ToastContext.jsx'
 import './tutor.css'
 import './voice.css'
 
-const LANGUAGES = [
-  { code: 'en-IN', label: 'English (India)' },
-  { code: 'en-US', label: 'English (US)' },
-  { code: 'hi-IN', label: 'Hindi (India)' },
-  { code: 'te-IN', label: 'Telugu (India)' },
-]
+const DEFAULT_LANGUAGE = 'en-IN'
+const DEFAULT_RATE = 1
 
 function getRecognitionCtor() {
   if (typeof window === 'undefined') return null
@@ -48,10 +44,10 @@ export function VoiceTutorPage() {
   const [materials, setMaterials] = useState([])
   const [materialId, setMaterialId] = useState('')
   const [loadingMaterials, setLoadingMaterials] = useState(true)
-  const [language, setLanguage] = useState('en-IN')
+  const language = DEFAULT_LANGUAGE
   const [voices, setVoices] = useState([])
   const [selectedVoiceURI, setSelectedVoiceURI] = useState('')
-  const [rate, setRate] = useState(1)
+  const rate = DEFAULT_RATE
   const [handsFree, setHandsFree] = useState(false)
   const [conversationId, setConversationId] = useState('')
   const [pageKind, setPageKind] = useState('page')
@@ -331,29 +327,6 @@ export function VoiceTutorPage() {
               <option key={item.id} value={item.id}>{item.title} ({item.filename})</option>
             ))}
           </select>
-        </label>
-
-        <label className="ui-field">
-          Language
-          <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={listening}>
-            {LANGUAGES.map((lang) => (
-              <option key={lang.code} value={lang.code}>{lang.label} ({lang.code})</option>
-            ))}
-          </select>
-        </label>
-
-        <label className="ui-field">
-          Voice
-          <select value={selectedVoiceURI} onChange={(e) => setSelectedVoiceURI(e.target.value)} disabled={!synthesisSupported || !filteredVoices.length}>
-            {filteredVoices.length ? filteredVoices.map((voice) => (
-              <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} ({voice.lang})</option>
-            )) : <option value="">Default browser voice</option>}
-          </select>
-        </label>
-
-        <label className="ui-field">
-          Speed ({rate}x)
-          <input type="range" min="0.75" max="1.75" step="0.25" value={rate} onChange={(e) => setRate(Number(e.target.value))} />
         </label>
       </div>
 

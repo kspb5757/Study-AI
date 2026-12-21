@@ -2,6 +2,8 @@
 
 StudyAI is an AI study companion with a React frontend (Vite) and a Flask API. It supports chunked PDF/DOCX/TXT notes, learning modes (`beginner`, `exam`, `deep`), document-grounded tutoring with BM25 retrieval, deterministic exam readiness estimates, browser Web Speech voice tutoring, adaptive schedules, and quiz analytics.
 
+Its Bayesian learner model is a simple statistical model for estimating topic mastery, not deep learning.
+
 ## Quick start (local)
 
 - **Backend:** see [backend/README.md](backend/README.md) (`python app.py` on `http://localhost:5000`).
@@ -32,6 +34,10 @@ StudyAI is an AI study companion with a React frontend (Vite) and a Flask API. I
 | `POST /api/quiz/:id/submit` | Yes | Submit and grade quiz attempt |
 | `GET /api/quiz/attempts` | Yes | List user's quiz attempts |
 | `GET /api/analytics` | Yes | Score trends, topic accuracy, and weak topics |
+| `GET /api/intelligence/overview` | Yes | Topic mastery, status, trends, and behaviour summary |
+| `POST /api/intelligence/remediate` | Yes | Create a grounded explanation and five-question remediation quiz |
+| `GET /api/intelligence/remediations` | Yes | List the current user's remediation records |
+| `GET /api/intelligence/remediations/:id` | Yes | Retrieve one owned remediation record |
 | `POST /api/schedule/generate` | Yes | Generate adaptive study schedule |
 | `GET /api/schedule` | Yes | Return latest saved schedule |
 | `POST /api/schedule/:id/toggle` | Yes | Toggle a scheduled session's `done` flag |
@@ -46,8 +52,9 @@ StudyAI is an AI study companion with a React frontend (Vite) and a Flask API. I
 ## Before you share this project
 
 1. Rotate the Groq, JWT, Firebase, and any other credentials used locally.
-2. Delete the local database file at `backend/studyai-local.json`.
+2. Remove any local credentials or exported data files before sharing.
 3. Run `scripts/package.ps1` to create and verify a shareable ZIP archive.
+4. Check the printed archive entry list and size; confirm no local secrets, credentials, databases, or generated dependencies are present.
 
 ## Deployment
 

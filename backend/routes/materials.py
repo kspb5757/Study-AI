@@ -1,20 +1,24 @@
 from pathlib import Path
 import unicodedata
+import threading
+import tempfile
+import os
 
-from flask import Blueprint, current_app, g, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request, after_this_request
 from werkzeug.utils import secure_filename
 
 from routes.auth import login_required
 from services.groq_service import AIError, AIRateLimitError, build_context, call_groq_json
 from services.db import get_db
 from services.extractor import chunk_text, extract_text
-from services.materials_store import DEFAULT_MAX_TEXT_CHARS, full_text, get_chunks
+from services.materials_store import DEFAULT_MAX_TEXT_CHARS, full_text, get_chunks, get_pages, replace_page_chunks
+from services.ocr import transcribe_page, render_page
 from services.modes import DEFAULT_MODE, MODES, flashcard_mode_instructions, mode_instructions, summary_mode_instructions
 from utils import utc_now
 
 
 materials_bp = Blueprint("materials", __name__, url_prefix="/api/materials")
-ALLOWED_EXTENSIONS = {"pdf", "docx", "txt"}
+ALLOWED_EXTENSIONS = {"pdf", "docx", "txt", "png", "jpg", "jpeg", "webp"}
 MAX_EXTRACTED_CHARS = 1_500_000
 PREVIEW_CHARS = 600
 
@@ -58,6 +62,11 @@ def owned_material(material_id):
     if not material or material.get("userId") != g.user_id:
         return None
     return material
+
+def require_ready(material):
+    if material.get("status", "ready") != "ready":
+        return jsonify(error="Still reading your notes. Please wait until OCR is complete."), 409
+    return None
 
 
 def material_context(material):
@@ -104,6 +113,7 @@ def list_materials():
         "createdAt": item.get("createdAt"),
         "hasSummary": bool(item.get("summary")),
         "hasFlashcards": bool(item.get("flashcards")),
+        "status": item.get("status", "ready"),
     } for item in rows])
 
 
@@ -116,26 +126,53 @@ def upload_material():
     original_filename = uploaded.filename
     extension = Path(original_filename).suffix.lower().lstrip(".")
     if extension not in ALLOWED_EXTENSIONS:
-        return jsonify(error="Choose a PDF, DOCX, or TXT file."), 400
+        return jsonify(error="Choose a PDF, DOCX, TXT, PNG, JPG, or WEBP file."), 400
     clean_name = "".join(character for character in original_filename if unicodedata.category(character) != "Cc")
     basename = clean_name.replace("\\", "/").rsplit("/", 1)[-1].strip()
     original_stem = Path(basename).stem.strip()
     title = original_stem or "Study material"
     safe_stem = secure_filename(original_stem) or "upload"
     filename = f"{safe_stem}.{extension}"
-    contents = uploaded.read()
-    uploaded.seek(0)
     max_bytes = current_app.config["MAX_UPLOAD_MB"] * 1024 * 1024
-    if len(contents) > max_bytes:
-        return jsonify(error=f"The file is larger than {current_app.config['MAX_UPLOAD_MB']} MB."), 413
-    try:
-        pages = extract_text(uploaded)
-    except Exception as error:
-        current_app.logger.info("Unable to extract uploaded file: %s", error)
-        return jsonify(error="The file could not be read. Check the file and try again."), 400
+    temp_path = None
+    with tempfile.NamedTemporaryFile(prefix="studyai-upload-", suffix=f".{extension}", delete=False) as temp:
+            temp_path = temp.name
+            total = 0
+            while True:
+                block = uploaded.stream.read(1024 * 1024)
+                if not block: break
+                total += len(block)
+                if total > max_bytes:
+                    return jsonify(error=f"That file is larger than {current_app.config['MAX_UPLOAD_MB']} MB."), 413
+                temp.write(block)
+    @after_this_request
+    def cleanup_upload(response):
+        try: os.unlink(temp_path)
+        except FileNotFoundError: pass
+        return response
+    if extension in {"png", "jpg", "jpeg", "webp"}:
+        page_count, pages, ocr_needed = 1, [], True
+    else:
+        try:
+            pages = extract_text(temp_path)
+            ocr_needed = extension == "pdf" and (not pages or sum(len(entry["text"]) for entry in pages) / max(1, len(pages)) < 40)
+            if ocr_needed:
+                from pypdf import PdfReader
+                page_count = len(PdfReader(temp_path).pages)
+            else:
+                page_count = max(entry["page"] for entry in pages) if pages else 0
+        except Exception as error:
+            current_app.logger.info("Unable to extract uploaded file: %s", error)
+            return jsonify(error="The file could not be read. Check the file and try again."), 400
+    if ocr_needed:
+        if page_count > current_app.config.get("OCR_MAX_PAGES", 60):
+            return jsonify(error=f"This scanned file has {page_count} pages. You can read up to {current_app.config.get('OCR_MAX_PAGES', 60)} pages at a time; split the file and upload the parts."), 413
+        db = get_db()
+        material_id = db.add("materials", {"userId": g.user_id, "title": title, "subject": title, "filename": filename, "createdAt": utc_now(), "preview": "", "pageCount": page_count, "pageKind": "page", "source": "ocr", "status": "needs_ocr", "ocrConfidence": {}, "topics": [], "summary": None, "flashcards": None})
+        return jsonify(id=material_id, title=title, status="needs_ocr", pageCount=page_count), 201
     if not pages:
         if extension == "pdf":
-            message = "No readable text was found. This PDF may be scanned; upload a text-based PDF or TXT/DOCX file."
+            message = "This PDF looks scanned and has no selectable text. OCR isn't supported yet."
         else:
             message = "This file contains no readable text. Add text and try again."
         return jsonify(error=message), 400
@@ -159,10 +196,11 @@ def upload_material():
         "summary": None,
         "flashcards": None,
     })
+    chunk_documents = []
     chunk_index = 0
     for entry in pages:
         for text in chunk_text(entry["text"]):
-            db.add("chunks", {
+            chunk_documents.append({
                 "userId": g.user_id,
                 "materialId": material_id,
                 "page": entry["page"],
@@ -170,7 +208,60 @@ def upload_material():
                 "text": text,
             })
             chunk_index += 1
+    db.add_many("chunks", chunk_documents)
     return jsonify(id=material_id, title=title), 201
+
+@materials_bp.post("/<material_id>/ocr-page")
+@login_required
+def ocr_page(material_id):
+    material = owned_material(material_id)
+    if not material or material.get("status") != "needs_ocr": return jsonify(error="Material not found."), 404
+    try: page = int(request.form.get("page", "0"))
+    except ValueError: page = 0
+    uploaded = request.files.get("image")
+    if page < 1 or page > int(material.get("pageCount", 0)) or not uploaded: return jsonify(error="Choose a valid page and image."), 400
+    data = uploaded.read(); mime = uploaded.mimetype or ""
+    if len(data) > 3 * 1024 * 1024: return jsonify(error="Page images must be 3 MB or smaller."), 413
+    if mime not in {"image/jpeg", "image/png"}: return jsonify(error="Page images must be JPEG or PNG."), 400
+    try: result = transcribe_page(data, mime)
+    except AIRateLimitError as error: return jsonify(error=str(error)), 429
+    except AIError as error: return jsonify(error=str(error)), 502
+    replace_page_chunks(material_id, g.user_id, page, result["text"])
+    confidence = dict(material.get("ocrConfidence") or {}); confidence[str(page)] = result["confidence"]
+    get_db().update("materials", material_id, {"ocrConfidence": confidence})
+    return jsonify(page=page, text=result["text"], confidence=result["confidence"])
+
+@materials_bp.get("/<material_id>/pages")
+@login_required
+def ocr_pages(material_id):
+    material = owned_material(material_id)
+    if not material or material.get("status") != "needs_ocr": return jsonify(error="Material not found."), 404
+    by_page = {row["page"]: row["text"] for row in get_pages(material_id)}
+    confidence = material.get("ocrConfidence") or {}
+    return jsonify([{"page": page, "text": by_page.get(page, ""), "confidence": confidence.get(str(page))} for page in range(1, int(material.get("pageCount", 0)) + 1)])
+
+@materials_bp.patch("/<material_id>/pages/<int:page>")
+@login_required
+def correct_ocr_page(material_id, page):
+    material = owned_material(material_id); body = request.get_json(silent=True) or {}
+    if not material or material.get("status") != "needs_ocr" or page < 1 or page > int(material.get("pageCount", 0)): return jsonify(error="Material not found."), 404
+    if not isinstance(body.get("text"), str): return jsonify(error="Text is required."), 400
+    replace_page_chunks(material_id, g.user_id, page, body["text"])
+    confidence = dict(material.get("ocrConfidence") or {}); confidence[str(page)] = 1
+    get_db().update("materials", material_id, {"ocrConfidence": confidence})
+    return jsonify(page=page, text=body["text"], confidence=1)
+
+@materials_bp.post("/<material_id>/ocr/finish")
+@login_required
+def finish_ocr(material_id):
+    material = owned_material(material_id)
+    if not material or material.get("status") != "needs_ocr": return jsonify(error="Material not found."), 404
+    pages = [page for page in get_pages(material_id) if page.get("text", "").strip()]
+    if not pages: return jsonify(error="Read at least one page before continuing."), 400
+    scores = [float((material.get("ocrConfidence") or {}).get(str(page["page"]), 1)) for page in pages]
+    confidence = sum(scores) / len(scores)
+    get_db().update("materials", material_id, {"status": "ready", "ocrConfidence": confidence, "preview": "\n\n".join(page["text"] for page in pages)[:PREVIEW_CHARS]})
+    return jsonify(status="ready", ocrConfidence=confidence)
 
 
 @materials_bp.get("/<material_id>")
@@ -189,6 +280,8 @@ def get_material(material_id):
         "summaries": material.get("summaries") or {},
         "flashcards": material.get("flashcards"),
         "flashcardSets": material.get("flashcardSets") or {},
+        "status": material.get("status", "ready"),
+        "source": material.get("source"),
     })
 
 
@@ -237,6 +330,8 @@ def generate_summary(material_id):
     material = owned_material(material_id)
     if not material:
         return jsonify(error="Material not found."), 404
+    blocked = require_ready(material)
+    if blocked: return blocked
     body = request.get_json(silent=True) or {}
     mode, error = resolve_mode(body)
     if error:
@@ -261,6 +356,8 @@ def generate_flashcards(material_id):
     material = owned_material(material_id)
     if not material:
         return jsonify(error="Material not found."), 404
+    blocked = require_ready(material)
+    if blocked: return blocked
     body = request.get_json(silent=True) or {}
     mode, error = resolve_mode(body)
     if error:

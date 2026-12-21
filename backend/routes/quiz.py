@@ -25,6 +25,7 @@ def public_quiz(quiz):
         "quizId": quiz["id"],
         "title": quiz.get("title", "Study quiz"),
         "mode": quiz.get("mode", DEFAULT_MODE),
+        "requestedCount": quiz.get("requestedCount", len(quiz.get("questions", []))),
         "questions": [{key: question.get(key) for key in ("id", "type", "question", "options", "topic")}
                       for question in quiz.get("questions", [])],
     }
@@ -63,7 +64,7 @@ def _normalize_question(item, requested_types, allowed_topics):
             "explanation": str(item.get("explanation", "")).strip(), "topic": topic}
 
 
-def create_quiz_from_context(material_ids, context, allowed_topics, count=6, types=None, mode=DEFAULT_MODE, title_fallback="Study quiz"):
+def create_quiz_from_context(material_ids, context, allowed_topics, count=6, types=None, mode=DEFAULT_MODE, title_fallback="Study quiz", excluded_questions=None, forced_topic=None, remediation_id=None):
     """Generate, validate, store, and return a public quiz from supplied source text."""
     requested_types = list(dict.fromkeys(types or ["mcq", "true_false", "short_answer"]))
     prompt = (
@@ -73,22 +74,39 @@ def create_quiz_from_context(material_ids, context, allowed_topics, count=6, typ
         "answer, explanation, topic. MCQ must have exactly four distinct options and answer must exactly match "
         "one option. True/false options should be [\"True\",\"False\"] and answer must be True or False. "
         f"Short answer options must be []. Every topic must exactly match one of these allowed topics: {allowed_topics}. "
-        f"Do not invent, combine, or rephrase topic names.\n\nSOURCE MATERIAL:\n{context}"
+        f"Do not invent, combine, or rephrase topic names."
+        + (f" Every question topic must be exactly {forced_topic!r}." if forced_topic else "")
+        + (f" Do not repeat these earlier question texts: {excluded_questions}." if excluded_questions else "")
+        + f"\n\nSOURCE MATERIAL:\n{context}"
     )
     system_prompt = (
         "You create accurate study quizzes. Use ONLY the provided source material. "
         f"{quiz_mode_instructions(mode)} {mode_instructions(mode)}"
     )
+    questions = []
     generated = call_groq_json(system_prompt, prompt)
 
-    questions = []
-    for item in generated.get("questions", []):
-        normalized = _normalize_question(item, requested_types, allowed_topics)
-        if normalized:
-            normalized["id"] = f"q{len(questions) + 1}"
-            questions.append(normalized)
-            if len(questions) == count:
-                break
+    def add_valid(items):
+        for item in items:
+            normalized = _normalize_question(item, requested_types, allowed_topics)
+            if normalized:
+                normalized["id"] = f"q{len(questions) + 1}"
+                questions.append(normalized)
+                if len(questions) == count:
+                    break
+
+    add_valid(generated.get("questions", []))
+    if len(questions) < count:
+        missing = count - len(questions)
+        retry_prompt = (
+            f"Create exactly {missing} additional valid questions. The allowed topics are {allowed_topics}. "
+            f"Use only these requested types: {', '.join(requested_types)}. "
+            "Return a JSON object with a questions array; every question must include type, question, options, "
+            "answer, explanation, topic and use an allowed topic exactly. Do not return invalid or invented topics.\n\n"
+            f"SOURCE MATERIAL:\n{context}"
+        )
+        retry_generated = call_groq_json(system_prompt, retry_prompt)
+        add_valid(retry_generated.get("questions", []))
     if not questions:
         raise AIError("The AI service did not return any valid questions. Please try again.")
 
@@ -98,8 +116,10 @@ def create_quiz_from_context(material_ids, context, allowed_topics, count=6, typ
         "title": title,
         "mode": mode,
         "questions": questions,
+        "requestedCount": count,
         "materialIds": material_ids,
         "createdAt": utc_now(),
+        **({"remediationId": remediation_id} if remediation_id else {}),
     })
     return public_quiz(get_db().get("quizzes", quiz_id))
 
@@ -271,7 +291,22 @@ def submit_quiz(quiz_id):
     total = len(results)
     score = sum(result["correct"] for result in results)
     percent = round(score * 100 / total) if total else 0
-    response = {"score": score, "total": total, "percent": percent, "perTopic": topic_totals, "results": results}
+    per_type = {}
+    for question, result in zip(questions, results):
+        bucket = per_type.setdefault(question.get("type"), {"correct": 0, "total": 0})
+        bucket["total"] += 1
+        bucket["correct"] += int(result["correct"])
+    response = {"score": score, "total": total, "percent": percent, "perTopic": topic_totals, "perType": per_type, "results": results}
     get_db().add("attempts", {"userId": g.user_id, "quizId": quiz_id, "title": quiz.get("title"),
-                               "date": utc_now(), "percent": percent, "perTopic": topic_totals})
+                               "date": utc_now(), "percent": percent, "perTopic": topic_totals, "perType": per_type})
+    remediation_id = quiz.get("remediationId")
+    if remediation_id:
+        remediation = get_db().get("remediations", remediation_id)
+        if remediation and remediation.get("userId") == g.user_id and remediation.get("status") == "started":
+            before = remediation.get("baselinePercent", 0)
+            delta = percent - before
+            get_db().update("remediations", remediation_id, {"resultPercent": percent, "delta": delta, "status": "completed"})
+            message = "improved" if delta > 0 else "unchanged" if delta == 0 else "dropped"
+            response["remediation"] = {"topic": remediation.get("topic"), "before": before, "after": percent, "delta": delta,
+                                        "message": f"{message}; recommend another round" if percent < 60 else message}
     return jsonify(response)

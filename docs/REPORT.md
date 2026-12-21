@@ -134,3 +134,114 @@ Frontend production build passes cleanly via `npm --prefix frontend run build`.
 - The in-memory AI rate limiter resets on restart and applies per process.
 - Writing many individual chunk documents sequentially to Firestore for a near-1.5M-character textbook may be slow without batched writes.
 - Browser speech recognition depends on browser support and OS/vendor voice packs; Firefox lacks `SpeechRecognition` and relies on typed input + `speechSynthesis`.
+
+## Submission report
+
+### Problem statement
+
+Students need to turn personal notes into understandable explanations, practice, feedback, and a realistic study plan. StudyAI combines those tasks while keeping generated answers grounded in uploaded material.
+
+### Architecture
+
+Text diagram: Student browser → React/Vite → Flask REST API → authenticated route blueprints → services (extraction, BM25 retrieval, AI generation, readiness, mastery, scheduling) → LocalDB or Firestore.
+
+Data flow: upload → extract pages → chunk by page → store material/chunks → retrieve relevant chunks → constrain AI prompts → validate structured output → store quizzes/attempts → calculate intelligence and schedules → render results in the frontend.
+
+### Functional requirements
+
+- Upload PDF, DOCX, and TXT study material.
+- Generate summaries, flashcards, quizzes, grounded tutor answers, and voice responses.
+- Track attempts, topic performance, remediation, readiness, and schedules.
+- Support beginner, exam, and deep teaching modes.
+- Protect user data with ownership checks, JWT authentication, and account deletion.
+
+### The five objectives
+
+#### Chunked study-material processing
+
+Built: page-aware extraction, chunk storage, batching, limits, and ownership cleanup.
+Files: `backend/services/extractor.py`, `backend/services/materials_store.py`, `backend/routes/materials.py`, `backend/services/db.py`.
+Tests: existing upload, page, chunk, deletion, and scanned-PDF tests; pytest output below is the actual environment result.
+Skills: AI solution design, Python, cloud computing, problem solving, communication.
+
+#### Adaptive teaching modes
+
+Built: beginner, exam, and deep prompt instructions with per-mode summary and flashcard caching.
+Files: `backend/services/modes.py`, `backend/routes/materials.py`, `backend/routes/quiz.py`, frontend mode components.
+Tests: mode-related tests exist in the repository; they were not executed successfully in this environment.
+Skills: generative AI, LLMs, prompt engineering, AI ethics and governance, communication.
+
+#### Document-grounded tutor
+
+Built: BM25 retrieval, page citations, conversation ownership, and optional spoken responses.
+Files: `backend/services/retrieval.py`, `backend/routes/tutor.py`, `frontend/src/TutorPage.jsx`, `frontend/src/VoiceTutorPage.jsx`.
+Tests: tutor tests exist in the repository; they were not executed successfully in this environment.
+Skills: NLP, LLMs, prompt engineering, AI ethics and governance, Python.
+
+#### Exam readiness and adaptive planning
+
+Built: deterministic readiness formula, coverage/revision measures, schedules, weak-topic prioritization, and explanatory output.
+Files: `backend/services/readiness.py`, `backend/services/scheduler.py`, `backend/routes/exam.py`.
+Tests: readiness and scheduler tests exist in the repository; they were not executed successfully in this environment.
+Skills: machine learning, business acumen, problem solving, communication, Python.
+
+#### Learning Intelligence Engine
+
+Built: topic overview, Bayesian learner model, remediation explanations, five-question practice, per-type results, and Coach UI.
+Files: `backend/services/intelligence.py`, `backend/services/mastery.py`, `backend/routes/intelligence.py`, `backend/routes/quiz.py`, `frontend/src/CoachPage.jsx`.
+Tests: intelligence and mastery test coverage is not confirmed by a successful test run in this environment.
+Skills: AI solution design, machine learning, generative AI, prompt engineering, Python, AI ethics and governance, communication.
+
+### Innovation features
+
+- Learning Intelligence Engine: topic accuracy, trend, status, remediation, and Bayesian mastery. Mastery uses Beta(1,1), 14-day half-life weighting, and confidence `1 - exp(-effective observations / 4)`. It is a simple statistical model, not deep learning.
+- Teaching modes: prompt constraints vary by beginner, exam, and deep modes; outputs remain limited to supplied source material.
+- Document tutor: BM25 ranks chunks using `k1=1.5`, `b=0.75`; tutor uses the top five chunks and validates citations.
+- Exam readiness: `0.5 × performance + 0.3 × coverage + 0.2 × revision`; time pressure compares available hours with heuristic hours needed.
+- Voice tutor: browser speech recognition and synthesis; audio is not stored by StudyAI, and browser/vendor behavior is outside the platform’s control.
+
+### AI ethics and privacy
+
+The system labels readiness as an estimate, validates citations and structured outputs, limits tutor context, and requires explicit general-knowledge permission. Passwords are hashed, API access uses bearer JWTs, ownership is checked, and account deletion removes stored collections. AI outputs can still be wrong and must be checked against source notes. Voice transcription may be processed by the browser vendor.
+
+### Test results
+
+Actual pytest output:
+
+```text
+C:\Users\HP\AppData\Local\Programs\Python\Python312\python.exe: No module named pytest
+```
+
+Actual smoke-test output:
+
+```text
+Traceback ... ConnectionRefusedError: [WinError 10061] No connection could be made because the target machine actively refused it
+SMOKE_EXIT=1
+```
+
+No passing pytest or live smoke-test result is claimed.
+
+### Live integration results
+
+| Integration | Result/evidence |
+| --- | --- |
+| Local API smoke flow | Not verified; see output above. Screenshot: `docs/screenshots/smoke-test.png` (placeholder) |
+| Groq | Not verified. Screenshot: `docs/screenshots/groq.png` (placeholder) |
+| Vertex AI | Not verified. Screenshot: `docs/screenshots/vertex-ai.png` (placeholder) |
+| Firestore | Not verified. Screenshot: `docs/screenshots/firestore.png` (placeholder) |
+| Frontend Coach | Not verified. Screenshot: `docs/screenshots/coach.png` (placeholder) |
+
+### Changes after review
+
+The review checklist covers exposed-key rotation, non-English filenames, topic mismatch validation, Firestore batch sizing, short-answer submit fallback, and share-safe packaging. These are documented implementation targets; no item is called verified without pasted test or live output.
+
+### Limitations
+
+OCR is not supported. AI factual accuracy is not guaranteed. LocalDB is not production storage. Rate limiting is process-local. Browser speech support varies. Firestore, live model behavior, accessibility, and visual quality require environment-specific verification.
+
+### Not verified
+
+Pytest execution, live smoke testing, live Groq/Vertex calls, Firestore deployment, browser speech end-to-end behavior, screenshots, and manual accessibility review were not verified in this environment.
+# Scanned and handwritten notes
+
+StudyAI now supports OCR review for scanned PDFs and note photos. Page images are sent to the configured AI provider only after the student chooses to read notes; StudyAI stores the resulting text, not the images. Live OCR accuracy remains unverified until tested on real handwriting.

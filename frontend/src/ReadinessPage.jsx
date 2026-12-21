@@ -192,6 +192,9 @@ export function ReadinessPage() {
               <div className="readiness-score-value">
                 {result.hasEnoughData && result.readiness != null ? `${result.readiness}%` : '—'}
               </div>
+              <div className="readiness-doughnut" role="img" aria-label={result.hasEnoughData && result.readiness != null ? `Estimated readiness ${result.readiness}%` : 'Estimated readiness not available'} style={{ '--readiness-percent': `${result.hasEnoughData && result.readiness != null ? result.readiness : 0}%` }}>
+                <span className="readiness-doughnut-value">{result.hasEnoughData && result.readiness != null ? `${result.readiness}%` : '—'}</span>
+              </div>
               <span className={`readiness-band-badge ${bandClass(result.label)}`}>
                 {result.label}
               </span>
@@ -220,6 +223,9 @@ export function ReadinessPage() {
 
           {result.explanation && (
             <p className="readiness-explanation">{result.explanation}</p>
+          )}
+          {result.planAssumptions && (
+            <p className="readiness-explanation"><strong>Plan assumptions:</strong> {result.planAssumptions.replace(/^Plan assumptions:\s*/i, '')}</p>
           )}
 
           <div className={`readiness-pressure is-${result.timePressure}`}>

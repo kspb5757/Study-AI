@@ -56,7 +56,7 @@ def extract_text(file):
     """
     filename = getattr(file, "filename", "") or getattr(file, "name", "")
     extension = Path(filename).suffix.lower()
-    contents = file.read()
+    contents = Path(file).read_bytes() if isinstance(file, (str, Path)) else file.read()
     if hasattr(file, "seek"):
         file.seek(0)
 

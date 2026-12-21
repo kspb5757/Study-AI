@@ -51,6 +51,9 @@ class LocalDB:
             self._save()
         return record_id
 
+    def add_many(self, col, docs):
+        return [self.add(col, document) for document in docs]
+
     def get(self, col, record_id):
         with self._lock:
             data = self._data.get(col, {}).get(str(record_id))
@@ -97,6 +100,18 @@ class FirestoreDB:
         reference.set(deepcopy(data))
         return reference.id
 
+    def add_many(self, col, docs):
+        ids = []
+        documents = list(docs)
+        for start in range(0, len(documents), 500):
+            batch = self.client.batch()
+            for document in documents[start:start + 500]:
+                reference = self.client.collection(col).document()
+                batch.set(reference, deepcopy(document))
+                ids.append(reference.id)
+            batch.commit()
+        return ids
+
     def get(self, col, record_id):
         snapshot = self.client.collection(col).document(str(record_id)).get()
         if not snapshot.exists:
@@ -125,9 +140,12 @@ class FirestoreDB:
 
 
 def create_db(config):
-    if config.get("USE_LOCAL_DB", True):
-        return LocalDB(config.get("LOCAL_DB_PATH") or None)
-    return FirestoreDB(config.get("FIREBASE_CREDENTIALS_PATH", ""))
+    credentials_path = config.get("FIREBASE_CREDENTIALS_PATH", "")
+    if not credentials_path:
+        raise RuntimeError("Firestore requires FIREBASE_CREDENTIALS_PATH or Google Application Default Credentials.")
+    import logging
+    logging.getLogger(__name__).info("StudyAI database: Firestore")
+    return FirestoreDB(credentials_path)
 
 
 def get_db():

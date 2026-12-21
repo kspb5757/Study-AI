@@ -16,7 +16,7 @@ if ((Test-Path -LiteralPath $OutputPath) -and -not $Force) {
     throw "Archive already exists: $OutputPath. Choose another OutputPath or pass -Force."
 }
 
-$excludedDirectories = @('.git', '.venv', 'node_modules', 'dist', '__pycache__')
+$excludedDirectories = @('.git', '.venv', 'node_modules', 'dist', '.firebase', '__pycache__', '.pytest_cache')
 $stagingRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("studyai-package-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stagingRoot | Out-Null
 
@@ -32,7 +32,7 @@ try {
             if ([System.IO.Path]::GetFullPath($file.FullName) -eq $OutputPath) { continue }
             if ($file.Name -match '^\.env(?:\..+)?$' -and $file.Name -ne '.env.example') { continue }
             if ($file.Name -ieq 'studyai-local.json') { continue }
-            if ($file.Name -match '(?i).*(firebase|service[-_]?account).*\.json$') { continue }
+            if ($file.Name -match '(?i).*(service[-_]?account|adminsdk).*\.json$') { continue }
 
             $destination = Join-Path $stagingRoot $relativePath
             $destinationDirectory = Split-Path -Parent $destination
@@ -60,15 +60,19 @@ try {
 
     $archive = [System.IO.Compression.ZipFile]::OpenRead($OutputPath)
     try {
+        $entries = @($archive.Entries | ForEach-Object { $_.FullName })
+        Write-Host 'Archive entries:'
+        $entries | ForEach-Object { Write-Host " - $_" }
+
         $unsafeEntries = @(
             foreach ($entry in $archive.Entries) {
-                $entryPath = $entry.FullName.Replace('\\', '/')
+                $entryPath = $entry.FullName.Replace('\', '/')
                 $fileName = [System.IO.Path]::GetFileName($entryPath)
                 $pathParts = $entryPath.Split('/')
                 $isForbiddenEnv = $fileName -match '^\.env(?:\..+)?$' -and $fileName -ne '.env.example'
-                $isForbiddenCredential = $fileName -match '(?i).*(firebase|service[-_]?account).*\.json$'
+                $isForbiddenCredential = $fileName -match '(?i).*(service[-_]?account|adminsdk).*\.json$'
                 $isLocalDatabase = $fileName -ieq 'studyai-local.json'
-                $isExcludedDirectory = @($pathParts | Where-Object { $_ -in @('.venv', 'node_modules', 'dist') }).Count -gt 0
+                $isExcludedDirectory = @($pathParts | Where-Object { $_ -in @('.git', '.venv', 'node_modules', 'dist', '.firebase', '__pycache__', '.pytest_cache') }).Count -gt 0
                 if ($isForbiddenEnv -or $isForbiddenCredential -or $isLocalDatabase -or $isExcludedDirectory) {
                     $entry.FullName
                 }
@@ -85,7 +89,12 @@ try {
 
     $archiveSize = (Get-Item -LiteralPath $OutputPath).Length
     $archiveSizeMB = [Math]::Round($archiveSize / 1MB, 2)
-    Write-Host "Created $OutputPath ($archiveSizeMB MB)"
+    Write-Host "Archive size: $archiveSize bytes ($archiveSizeMB MB)"
+    if ($archiveSize -gt (15MB)) {
+        Remove-Item -LiteralPath $OutputPath -Force
+        throw "Archive exceeds the 15 MB limit: $archiveSizeMB MB"
+    }
+    Write-Host "Created $OutputPath"
 } finally {
     if (Test-Path -LiteralPath $stagingRoot) {
         Remove-Item -LiteralPath $stagingRoot -Recurse -Force

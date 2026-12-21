@@ -1,6 +1,6 @@
 # StudyAI backend
 
-StudyAI's Flask API requires Python 3.11 or newer. Its default development database is local JSON storage; Firestore and Groq are optional integrations.
+StudyAI's Flask API requires Python 3.11 or newer and uses Firestore for persistence.
 
 ## Set up and run locally
 
@@ -14,7 +14,9 @@ Copy-Item .env.example .env
 python app.py
 ```
 
-The API runs at `http://localhost:5000`; check `http://localhost:5000/api/health`. Local JSON storage is enabled by default. Set a private `JWT_SECRET` in `.env` before using real account data. The local database is written to `LOCAL_DB_PATH` when configured.
+The API runs at `http://localhost:5000`; check `http://localhost:5000/api/health`. Set a private `JWT_SECRET` and Firebase/Google credentials in `.env` before starting the API.
+
+Firestore index requirements: the application currently uses only single-field equality filters, so no composite indexes are required. If a future query combines filters or adds ordering, create the composite index suggested by the Firestore error before deploying.
 
 ## Configure Groq
 
@@ -37,7 +39,6 @@ Install and authenticate the Google Cloud CLI, enable Vertex AI in your project,
 4. In `backend/.env`, set:
 
    ```dotenv
-   USE_LOCAL_DB=false
    FIREBASE_CREDENTIALS_PATH=./credentials/studyai-firebase.json
    ```
 

@@ -3,9 +3,14 @@
 from datetime import date
 
 from services.scheduler import REVISION_TASK, _is_weak, build_schedule
+from services.mastery import estimate_topics
 
 DISCLAIMER = "Estimated readiness based on your StudyAI activity. It is not a prediction of exam results."
 NOT_ENOUGH_DATA = "Not enough data yet"
+PLAN_ASSUMPTIONS = (
+    "Plan assumptions: topics have equal weight, unmeasured topics have no demonstrated performance yet, "
+    "and the plan assumes you complete the suggested sessions. It uses only activity recorded in StudyAI."
+)
 
 
 def material_subject(material):
@@ -179,7 +184,8 @@ def compute_readiness(
                 bucket.append(clean)
 
     ordered_attempts, raw_accuracy = _aggregate_attempts(attempts)
-    accuracy_by_key = {k.casefold(): v for k, v in raw_accuracy.items()}
+    mastery_by_topic = estimate_topics(attempts, today=today)
+    accuracy_by_key = {k.casefold(): (value["mastery"] * 100 if value["confidence"] >= 0.4 else raw_accuracy[k]) for k, value in mastery_by_topic.items()}
     revision_ratio, revision_done, revision_planned = compute_revision_ratio(latest_schedule, today=today)
 
     subject_rows = []
@@ -295,6 +301,7 @@ def compute_readiness(
         "uncoveredTopics": uncovered_topics,
         "weakTopics": weak_topics,
         "plan": plan_days,
+        "planAssumptions": PLAN_ASSUMPTIONS,
     }
 
 
@@ -303,7 +310,8 @@ def fallback_explanation(prediction):
     if not prediction.get("hasEnoughData"):
         return (
             "There is not enough StudyAI activity yet to estimate your exam readiness. "
-            "Take a quiz or mark completed topics to unlock a personalised estimate."
+            "The plan below is a provisional starting plan: it assumes equal topic weight and that you complete the suggested sessions. "
+            "Take a quiz or mark completed topics to replace these assumptions with your activity."
         )
     comps = prediction["components"]
     return (

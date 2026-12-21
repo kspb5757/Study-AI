@@ -5,6 +5,13 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+$env:BASE_URL = $BaseUrl
+python (Join-Path $PSScriptRoot "..\backend\scripts\smoke_test.py")
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+exit 0
+
+<#
+
 function Invoke-Api {
     param(
         [string]$Method,
@@ -118,3 +125,4 @@ try {
     Write-Host "Cleanup: deleting throwaway user..."
     try { Invoke-Api -Method DELETE -Path "/auth/me" -Token $token | Out-Null } catch { Write-Warning "Cleanup failed: $_" }
 }
+#>

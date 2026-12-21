@@ -92,11 +92,26 @@ def get_pages(material_id, from_page=None, to_page=None):
         ]
 
     _material, pages = _legacy_pages(material_id)
-    return [
+    result = [
         entry for entry in pages
         if (from_page is None or entry["page"] >= from_page)
         and (to_page is None or entry["page"] <= to_page)
     ]
+    return result
+
+
+def replace_page_chunks(material_id, user_id, page, text):
+    db = get_db()
+    for row in db.query("chunks", materialId=material_id, page=page):
+        db.delete("chunks", row["id"])
+    documents = [{"userId": user_id, "materialId": material_id, "page": page,
+                  "index": 0, "text": part} for part in chunk_text(text)]
+    if documents:
+        existing = db.query("chunks", materialId=material_id)
+        offset = max([int(row.get("index", -1)) for row in existing if int(row.get("page", 0)) < page] or [-1]) + 1
+        for index, document in enumerate(documents):
+            document["index"] = offset + index
+        db.add_many("chunks", documents)
 
 
 def full_text(material_id, max_chars=None):

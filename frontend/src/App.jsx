@@ -19,6 +19,7 @@ const DashboardPage = lazy(() => import('./DataPages.jsx').then((module) => ({ d
 const SchedulePage = lazy(() => import('./DataPages.jsx').then((module) => ({ default: module.SchedulePage })))
 const PrivacyPage = lazy(() => import('./AccountPages.jsx').then((module) => ({ default: module.PrivacyPage })))
 const SettingsPage = lazy(() => import('./AccountPages.jsx').then((module) => ({ default: module.SettingsPage })))
+const CoachPage = lazy(() => import('./CoachPage.jsx'))
 
 function ProtectedRoute() {
   const { user, loading } = useAuth()
@@ -100,6 +101,7 @@ function AuthPage({ mode }) {
 }
 
 const navItems = [
+  ['Coach', '/app/coach', '✦'],
   ['Dashboard', '/app/dashboard', '⌂'], ['Materials', '/app/materials', '▤'], ['Tutor', '/app/tutor', '?'], ['Voice', '/app/voice', '♪'], ['Flashcards', '/app/flashcards', '▱'], ['Quiz', '/app/quiz', '✓'], ['Schedule', '/app/schedule', '◷'], ['Readiness', '/app/readiness', '◎'], ['Analytics', '/app/analytics', '⌁'],
 ]
 

@@ -78,13 +78,13 @@ gcloud run deploy studyai-api \
   --port 8080 \
   --memory 1Gi \
   --timeout 300 \
-  --set-env-vars "USE_LOCAL_DB=false,AI_PROVIDER=groq,AI_VERTEX_FALLBACK=true,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,FIREBASE_PROJECT_ID=$PROJECT_ID,VERTEXAI_PROJECT=$PROJECT_ID,VERTEXAI_LOCATION=global,VERTEXAI_MODEL=gemini-3.8-flash,MAX_UPLOAD_MB=10" \
+  --set-env-vars "AI_PROVIDER=groq,AI_VERTEX_FALLBACK=true,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,FIREBASE_PROJECT_ID=$PROJECT_ID,VERTEXAI_PROJECT=$PROJECT_ID,VERTEXAI_LOCATION=global,VERTEXAI_MODEL=gemini-3.8-flash,MAX_UPLOAD_MB=10" \
   --set-secrets "JWT_SECRET=studyai-jwt-secret:latest,GROQ_API_KEY=studyai-groq-api-key:latest"
 ```
 
 Cloud Run's public invoker setting allows the browser to reach the API; application routes still require StudyAI bearer tokens. Keep `/api/health` public for health checks. If your project policy requires authenticated Cloud Run invocations, configure an authenticated gateway or proxy and update the frontend accordingly.
 
-For Vertex-only operation, change `AI_PROVIDER=vertex` and omit the `GROQ_API_KEY` secret binding. For Groq with Vertex fallback, keep `AI_PROVIDER=groq`, `AI_VERTEX_FALLBACK=true`, set up both credentials, and grant the runtime identity Vertex AI access. Vertex calls use the Cloud Run identity and require no downloaded Firebase or Google service-account JSON.
+For Vertex-only operation, first run `python backend/scripts/list_vertex_models.py` with `VERTEXAI_PROJECT` and `VERTEXAI_LOCATION` set, then paste one printed model name into `VERTEXAI_MODEL`. Change `AI_PROVIDER=vertex` and omit the `GROQ_API_KEY` secret binding. For Groq with Vertex fallback, keep `AI_PROVIDER=groq`, `AI_VERTEX_FALLBACK=true`, set up both credentials, and grant the runtime identity Vertex AI access. Vertex calls use the Cloud Run identity and require no downloaded Firebase or Google service-account JSON.
 
 ## 5. Verify the service
 
@@ -115,7 +115,7 @@ the API URL changes; Vite embeds it in the static build.
 
 ## Operational notes
 
-- Firestore persistence is required for production. LocalDB is process-local or local-file storage and is not durable across Cloud Run instances.
+- Firestore persistence is required; the application has no runtime local-database mode.
 - The 60-per-hour AI limiter is in memory per process. It resets on instance restart and is not a global quota across Cloud Run instances. Use a shared store for a strict deployment-wide limit.
 - Secret Manager values are exposed to the container as environment variables by Cloud Run. Rotate secrets through Secret Manager and deploy/restart revisions as required by your policy.
 

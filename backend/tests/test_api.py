@@ -167,6 +167,15 @@ def test_upload_rejects_extracted_text_over_1500000_characters(client, monkeypat
     assert "1,500,000 characters" in response.get_json()["error"]
 
 
+def test_scanned_pdf_has_clear_ocr_message(client, monkeypatch):
+    user = register_user(client)
+    monkeypatch.setattr("routes.materials.extract_text", lambda _file: [])
+    response = client.post("/api/materials/upload", headers=auth_header(user["token"]),
+                           data={"file": (io.BytesIO(b"%PDF-scanned"), "scan.pdf")})
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "This PDF looks scanned and has no selectable text. OCR isn't supported yet."
+
+
 def test_material_ownership_hides_other_users_material(client, app):
     user_a = register_user(client, "A", "a@example.test")
     user_b = register_user(client, "B", "b@example.test")

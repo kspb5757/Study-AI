@@ -7,7 +7,10 @@
 .readiness-results { display: flex; flex-direction: column; gap: 22px; }
 .readiness-hero { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 24px; align-items: stretch; padding: 22px; border: 1px solid var(--rule); border-left: 3px solid var(--ink); background: var(--paper); }
 .readiness-gauge-card { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding-right: 20px; border-right: 1px solid var(--rule); }
-.readiness-score-value { font-size: clamp(2.4rem, 5vw, 3.4rem); font-weight: 800; line-height: 1; letter-spacing: -.05em; color: var(--ink); }
+.readiness-score-value { display: none; }
+.readiness-doughnut { display: grid; width: 142px; height: 142px; place-items: center; border-radius: 50%; background: conic-gradient(var(--ink) var(--readiness-percent), var(--rule) 0); position: relative; }
+.readiness-doughnut::before { content: ''; position: absolute; inset: 12px; border-radius: 50%; background: var(--paper); }
+.readiness-doughnut-value { position: relative; z-index: 1; font-size: 2rem; font-weight: 800; letter-spacing: -.05em; color: var(--ink); }
 .readiness-band-badge { display: inline-flex; width: fit-content; padding: 4px 10px; border: 1px solid var(--ink); border-radius: var(--radius); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; background: var(--paper); color: var(--ink); }
 .readiness-band-badge.is-good { border-color: var(--pass-green); background: #edf7f1; }
 .readiness-band-badge.is-moderate { border-color: var(--ink); background: var(--highlight); }

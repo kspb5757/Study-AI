@@ -5,6 +5,7 @@ from flask_cors import CORS
 
 from config import Config
 from routes.analytics import analytics_bp
+from routes.intelligence import intelligence_bp
 from routes.auth import auth_bp
 from routes.exam import exam_bp
 from routes.materials import materials_bp
@@ -22,13 +23,10 @@ def create_app(config_object=None):
     else:
         app.config.from_object(config_object or Config)
     jwt_secret = app.config.get("JWT_SECRET")
-    if not app.config.get("USE_LOCAL_DB", True):
-        jwt_secret_bytes = str(jwt_secret or "").encode("utf-8")
-        if jwt_secret == "dev-only-change-me" or len(jwt_secret_bytes) < 32:
-            raise RuntimeError(
-                "Set a private JWT_SECRET of at least 32 bytes before starting with USE_LOCAL_DB=false."
-            )
-    app.config["MAX_CONTENT_LENGTH"] = int(app.config.get("MAX_UPLOAD_MB", 10)) * 1024 * 1024
+    jwt_secret_bytes = str(jwt_secret or "").encode("utf-8")
+    if jwt_secret == "dev-only-change-me" or len(jwt_secret_bytes) < 32:
+        raise RuntimeError("Set a private JWT_SECRET of at least 32 bytes before starting the Firestore-backed API.")
+    app.config["MAX_CONTENT_LENGTH"] = int(app.config.get("MAX_UPLOAD_MB", 50)) * 1024 * 1024
     origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
     extra = app.config.get("CORS_ORIGINS", "")
     if isinstance(extra, str):
@@ -45,6 +43,7 @@ def create_app(config_object=None):
     app.register_blueprint(tutor_bp)
     app.register_blueprint(exam_bp)
     app.register_blueprint(analytics_bp)
+    app.register_blueprint(intelligence_bp)
 
     @app.get("/api/health")
     def health():

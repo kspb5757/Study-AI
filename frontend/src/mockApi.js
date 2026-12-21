@@ -238,7 +238,8 @@ export async function mockRequest(endpoint, payload = {}) {
       questions = [...questions].sort((a, b) => Number(b.type === 'short_answer') - Number(a.type === 'short_answer'))
     }
     questions = questions.slice(0, Number(payload.count) || 5)
-    const created = { quizId: `quiz-${Date.now()}`, mode, title: topic ? `${payload.topic} practice` : payload.materialId ? `${materials.find((item) => item.id === payload.materialId)?.title || 'Study'} check-in` : quiz.title, questions }
+    const requestedCount = Number(payload.count) || 5
+    const created = { quizId: `quiz-${Date.now()}`, mode, title: topic ? `${payload.topic} practice` : payload.materialId ? `${materials.find((item) => item.id === payload.materialId)?.title || 'Study'} check-in` : quiz.title, requestedCount, questions }
     quizzes.set(created.quizId, created)
     return created
   }

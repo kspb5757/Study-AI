@@ -87,6 +87,10 @@ export async function uploadMaterial(file, onProgress = () => {}) {
   })
 }
 export const getMaterial = (id) => request('GET', `/materials/${encodeURIComponent(id)}`)
+export const getOcrPages = (id) => request('GET', `/materials/${encodeURIComponent(id)}/pages`)
+export const correctOcrPage = (id, page, text) => request('PATCH', `/materials/${encodeURIComponent(id)}/pages/${page}`, { text })
+export const finishOcr = (id) => request('POST', `/materials/${encodeURIComponent(id)}/ocr/finish`)
+export const ocrPage = (id, page, image) => { const body = new FormData(); body.append('page', page); body.append('image', image, `page-${page}.jpg`); return request('POST', `/materials/${encodeURIComponent(id)}/ocr-page`, body) }
 export const updateMaterial = (id, data) => request('PATCH', `/materials/${encodeURIComponent(id)}`, data)
 export const deleteMaterial = (id) => request('DELETE', `/materials/${encodeURIComponent(id)}`)
 export const generateSummary = (id, mode) => request('POST', `/materials/${encodeURIComponent(id)}/summary`, mode ? { mode } : undefined)
@@ -104,3 +108,7 @@ export const getTutorConversation = (id) => request('GET', `/tutor/conversations
 export const deleteTutorConversation = (id) => request('DELETE', `/tutor/conversations/${encodeURIComponent(id)}`)
 export const predictExamReadiness = (data) => request('POST', '/exam/predict', data)
 export const getLatestExamPlan = () => request('GET', '/exam/latest')
+export const getIntelligenceOverview = () => request('GET', '/intelligence/overview')
+export const createRemediation = (data) => request('POST', '/intelligence/remediate', data)
+export const getRemediations = () => request('GET', '/intelligence/remediations')
+export const getRemediation = (id) => request('GET', `/intelligence/remediations/${encodeURIComponent(id)}`)

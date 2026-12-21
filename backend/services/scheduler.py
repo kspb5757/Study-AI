@@ -28,12 +28,12 @@ def _is_weak(topic, accuracy):
     return measured is not None and measured < 60
 
 
-def allocate_topic_slots(topics, slots, accuracy):
+def allocate_topic_slots(topics, slots, accuracy, mastery=None):
     """Allocate integer slot quotas by adaptive weights and largest remainder."""
     topics = list(dict.fromkeys(topics))
     if not topics or slots <= 0:
         return {topic: 0 for topic in topics}
-    weights = {topic: 1 + 2 * (1 - _accuracy_for(topic, accuracy) / 100) for topic in topics}
+    weights = {topic: 1 + 2 * (1 - (mastery[topic] if mastery and topic in mastery else _accuracy_for(topic, accuracy)) / 100) for topic in topics}
     weight_sum = sum(weights.values())
     exact = {topic: slots * weight / weight_sum for topic, weight in weights.items()}
     quotas = {topic: int(value) for topic, value in exact.items()}

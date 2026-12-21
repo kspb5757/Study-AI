@@ -6,6 +6,7 @@ google-genai
 gunicorn
 pypdf
 python-docx
+pymupdf
 pyjwt
 python-dotenv
 pytest

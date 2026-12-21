@@ -1,22 +1,54 @@
 import { useEffect, useRef, useState } from 'react'
+import * as pdfjsLib from 'pdfjs-dist'
+import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   deleteMaterial, generateFlashcards, generateQuiz, generateSummary,
-  getMaterial, getMaterials, updateMaterial, uploadMaterial,
+  getMaterial, getMaterials, updateMaterial, uploadMaterial, ocrPage, finishOcr, getOcrPages,
 } from './api.js'
 import { useAuth } from './AuthContext.jsx'
 import { ModeBadge, ModeSelector } from './ModeSelector.jsx'
 import { useToast } from './ToastContext.jsx'
 import './study.css'
 
-const MAX_FILE_SIZE = 50 * 1024 * 1024
-const ALLOWED_EXTENSIONS = ['pdf', 'docx', 'txt']
+const MAX_UPLOAD_MB = Number(import.meta.env.VITE_MAX_UPLOAD_MB || 50)
+const MAX_FILE_SIZE = MAX_UPLOAD_MB * 1024 * 1024
+const ALLOWED_EXTENSIONS = ['pdf', 'docx', 'txt', 'png', 'jpg', 'jpeg', 'webp']
+pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc
+
+async function pageImage(file, pageNumber) {
+  const canvas = document.createElement('canvas')
+  const context = canvas.getContext('2d')
+  if (file.name.toLowerCase().endsWith('.pdf')) {
+    const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise
+    const page = await pdf.getPage(pageNumber)
+    let scale = 1.5
+    let blob
+    while (scale >= 0.5) {
+      const viewport = page.getViewport({ scale })
+      canvas.width = viewport.width; canvas.height = viewport.height
+      await page.render({ canvasContext: context, viewport }).promise
+      blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8))
+      if (blob.size <= 3 * 1024 * 1024) return blob
+      scale -= 0.2
+    }
+    return blob
+  }
+  const image = new Image()
+  image.src = URL.createObjectURL(file)
+  await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject })
+  let scale = Math.min(1, 1800 / Math.max(image.width, image.height))
+  canvas.width = image.width * scale; canvas.height = image.height * scale
+  context.drawImage(image, 0, 0, canvas.width, canvas.height)
+  URL.revokeObjectURL(image.src)
+  return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8))
+}
 
 function validateFile(file) {
   if (!file) return 'Choose a file to upload.'
   const extension = file.name.split('.').pop()?.toLowerCase()
-  if (!ALLOWED_EXTENSIONS.includes(extension)) return 'Choose a PDF, DOCX, or TXT file.'
-  if (file.size > MAX_FILE_SIZE) return 'This file is larger than 50 MB. Choose a smaller file.'
+  if (!ALLOWED_EXTENSIONS.includes(extension)) return 'Choose a PDF, DOCX, TXT, PNG, JPG, or WEBP file.'
+  if (file.size > MAX_FILE_SIZE) return `This file is larger than ${MAX_UPLOAD_MB} MB. Choose a smaller file.`
   return ''
 }
 
@@ -47,6 +79,8 @@ export function MaterialsPage() {
   const [dragging, setDragging] = useState(false)
   const [confirmingId, setConfirmingId] = useState('')
   const [deletingId, setDeletingId] = useState('')
+  const [ocrProgress, setOcrProgress] = useState(null)
+  const ocrCancelled = useRef(false)
 
   async function loadMaterials() {
     setLoading(true)
@@ -75,6 +109,7 @@ export function MaterialsPage() {
       setProgress(100)
       setRetryFile(null)
       setUploadedMaterial(uploaded)
+      if (uploaded.status === 'needs_ocr') await readOcr(file, uploaded)
       await loadMaterials()
       showToast('Your file was uploaded.')
     } catch (error) {
@@ -85,6 +120,34 @@ export function MaterialsPage() {
     } finally {
       setUploading(false)
       if (inputRef.current) inputRef.current.value = ''
+    }
+  }
+
+  async function readOcr(file, material) {
+    ocrCancelled.current = false
+    const total = Number(material.pageCount || 1)
+    setOcrProgress({ done: 0, total, failed: [] })
+    const stored = await getOcrPages(material.id)
+    const complete = new Set(stored.filter((page) => page.text?.trim()).map((page) => page.page))
+    const failed = []
+    for (let page = 1; page <= total; page += 1) {
+      if (ocrCancelled.current) break
+      if (complete.has(page)) { setOcrProgress((current) => ({ ...current, done: page })); continue }
+      setOcrProgress({ done: page - 1, total, failed })
+      try {
+        let result
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try { result = await ocrPage(material.id, page, await pageImage(file, page)); break }
+          catch (error) { if (!error.message?.toLowerCase().includes('rate')) throw error; await new Promise((resolve) => setTimeout(resolve, 5000)) }
+        }
+        if (!result) throw new Error('OCR rate limit reached.')
+      } catch { failed.push(page) }
+      setOcrProgress({ done: page, total, failed: [...failed] })
+    }
+    if (!ocrCancelled.current && failed.length === 0) {
+      await finishOcr(material.id)
+      setOcrProgress(null)
+      showToast('Your notes were read successfully.')
     }
   }
 
@@ -109,8 +172,9 @@ export function MaterialsPage() {
     <section className={`upload-zone ${dragging ? 'is-dragging' : ''} ${uploading ? 'is-uploading' : ''}`} onDragEnter={(event) => { event.preventDefault(); setDragging(true) }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false) }} onDrop={(event) => { event.preventDefault(); setDragging(false); acceptFile(event.dataTransfer.files?.[0]) }} aria-label="Upload study notes">
       <input ref={inputRef} className="visually-hidden" tabIndex={-1} type="file" accept=".pdf,.docx,.txt,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => acceptFile(event.target.files?.[0])} />
       <span className="upload-mark" aria-hidden="true">ï¼‹</span>
-      <div className="upload-copy"><h2>{uploading ? 'Adding your notes' : 'Add a set of notes'}</h2><p>{uploading ? 'Keep this page open while your file uploads.' : 'Drop a file here, or browse your device. PDF, DOCX, or TXT · Up to 10 MB.'}</p></div>
-      {!uploading && <button className="ui-button secondary-button" type="button" onClick={() => inputRef.current?.click()}>Upload notes</button>}
+      <div className="upload-copy"><h2>{uploading ? 'Uploading...' : 'Add a set of notes'}</h2><p>{uploading ? 'Processing your upload...' : `Drop a file here, or browse your device. PDF, DOCX, TXT, PNG, JPG up to ${MAX_UPLOAD_MB} MB.`}</p>{ocrProgress && <p>Reading page {Math.min(ocrProgress.done + 1, ocrProgress.total)} of {ocrProgress.total} · {ocrProgress.failed.length ? `Failed pages: ${ocrProgress.failed.join(', ')}` : 'You can leave this page; we\'ll keep reading.'}</p>}</div>
+      {!uploading && !ocrProgress && <button className="ui-button secondary-button" type="button" onClick={() => inputRef.current?.click()}>Upload notes</button>}
+      {ocrProgress && <button className="ui-button secondary-button" type="button" onClick={() => { ocrCancelled.current = true; setOcrProgress(null) }}>Cancel reading</button>}
       {uploading && <div className="upload-progress" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div>}
       {uploadError && <div className="upload-error" role="alert"><span>{uploadError}</span><button className="ui-button" type="button" onClick={() => retryFile ? acceptFile(retryFile) : inputRef.current?.click()}>{retryFile ? 'Try again' : 'Choose another file'}</button></div>}
     </section>
@@ -275,6 +339,7 @@ export function MaterialDetailPage() {
     setQuizLoading(true); setTabError('')
     try {
       const result = await generateQuiz({ materialId: id, count: questionCount, types, mode: learningMode })
+      if (result.questions?.length < result.requestedCount) showToast(`We could only create ${result.questions.length} of ${result.requestedCount} questions from your notes.`)
       navigate(`/app/quiz/${encodeURIComponent(result.quizId)}`, { state: { quiz: result } })
     } catch (error) { setTabError(error.message || 'The quiz could not be created.'); showToast(error.message || 'The quiz could not be created.') }
     finally { setQuizLoading(false) }

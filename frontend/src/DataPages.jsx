@@ -115,6 +115,7 @@ export function AnalyticsPage() {
     setPracticingTopic(topic); setPracticeError(null)
     try {
       const quiz = await generateQuiz({ topic, count: 5, types: ['mcq', 'true_false', 'short_answer'] })
+      if (quiz.questions?.length < quiz.requestedCount) showToast(`We could only create ${quiz.questions.length} of ${quiz.requestedCount} questions from your notes.`)
       navigate(`/app/quiz/${encodeURIComponent(quiz.quizId)}`, { state: { quiz } })
     } catch (requestError) {
       const failure = { topic, message: requestError.message || 'A practice quiz could not be created.' }
