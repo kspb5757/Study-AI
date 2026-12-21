@@ -154,7 +154,7 @@ def upload_material():
         page_count, pages, ocr_needed = 1, [], True
     else:
         try:
-            pages = extract_text(temp_path)
+            pages = extract_text(Path(temp_path))
             ocr_needed = extension == "pdf" and (not pages or sum(len(entry["text"]) for entry in pages) / max(1, len(pages)) < 40)
             if ocr_needed:
                 from pypdf import PdfReader
@@ -166,7 +166,7 @@ def upload_material():
             return jsonify(error="The file could not be read. Check the file and try again."), 400
     if ocr_needed:
         if page_count > current_app.config.get("OCR_MAX_PAGES", 60):
-            return jsonify(error=f"This scanned file has {page_count} pages. You can read up to {current_app.config.get('OCR_MAX_PAGES', 60)} pages at a time; split the file and upload the parts."), 413
+            return jsonify(error=f"This scanned file has {page_count} pages. You can read up to 60 pages at a time; split the file and upload the parts."), 413
         db = get_db()
         material_id = db.add("materials", {"userId": g.user_id, "title": title, "subject": title, "filename": filename, "createdAt": utc_now(), "preview": "", "pageCount": page_count, "pageKind": "page", "source": "ocr", "status": "needs_ocr", "ocrConfidence": {}, "topics": [], "summary": None, "flashcards": None})
         return jsonify(id=material_id, title=title, status="needs_ocr", pageCount=page_count), 201
