@@ -116,7 +116,7 @@ def list_materials():
         "createdAt": item.get("createdAt"),
         "hasSummary": bool(item.get("summary")),
         "hasFlashcards": bool(item.get("flashcards")),
-        "status": item.get("status", "ready"),
+        "status": item.get("status", "uploaded"),
     } for item in rows])
 
 
@@ -316,7 +316,7 @@ def retry_ocr(material_id):
 @login_required
 def ocr_pages(material_id):
     material = owned_material(material_id)
-    if not material or material.get("status") != "needs_ocr": return jsonify(error="Material not found."), 404
+    if not material or material.get("status") not in {"needs_ocr", "processing", "paused", "partially_failed"}: return jsonify(error="Material not found."), 404
     by_page = {row["page"]: row["text"] for row in get_pages(material_id)}
     confidence = material.get("ocrConfidence") or {}
     return jsonify([{"page": page, "text": by_page.get(page, ""), "confidence": confidence.get(str(page))} for page in range(1, int(material.get("pageCount", 0)) + 1)])
@@ -325,7 +325,7 @@ def ocr_pages(material_id):
 @login_required
 def correct_ocr_page(material_id, page):
     material = owned_material(material_id); body = request.get_json(silent=True) or {}
-    if not material or material.get("status") != "needs_ocr" or page < 1 or page > int(material.get("pageCount", 0)): return jsonify(error="Material not found."), 404
+    if not material or material.get("status") not in {"needs_ocr", "processing", "paused", "partially_failed"} or page < 1 or page > int(material.get("pageCount", 0)): return jsonify(error="Material not found."), 404
     if not isinstance(body.get("text"), str): return jsonify(error="Text is required."), 400
     replace_page_chunks(material_id, g.user_id, page, body["text"])
     confidence = dict(material.get("ocrConfidence") or {}); confidence[str(page)] = 1
@@ -336,7 +336,7 @@ def correct_ocr_page(material_id, page):
 @login_required
 def finish_ocr(material_id):
     material = owned_material(material_id)
-    if not material or material.get("status") != "needs_ocr": return jsonify(error="Material not found."), 404
+    if not material or material.get("status") not in {"needs_ocr", "processing", "paused", "partially_failed"}: return jsonify(error="Material not found."), 404
     pages = [page for page in get_pages(material_id) if page.get("text", "").strip()]
     if not pages: return jsonify(error="Read at least one page before continuing."), 400
     scores = [float((material.get("ocrConfidence") or {}).get(str(page["page"]), 1)) for page in pages]
