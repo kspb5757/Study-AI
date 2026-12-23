@@ -9,9 +9,9 @@ export function Logo({
 }) {
   const prefersReduced = useReducedMotion()
   const isNavySurface = variant === 'navy'
-  const strokeColor = isNavySurface ? '#F6F7FB' : '#14213D'
-  const paperFill = isNavySurface ? 'none' : '#FFFFFF'
-  const marginRed = '#C23843'
+  const strokeColor = '#FFFFFF'
+  const paperFill = isNavySurface ? 'rgba(79, 70, 255, 0.18)' : '#0B0C18'
+  const marginRed = '#FF5A6E'
 
   const sizes = {
     sm: { width: 20, height: 22.5, fontSize: 'var(--text-16)' },

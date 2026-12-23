@@ -6,7 +6,7 @@
   background: transparent;
 }
 
-/* Navy Desktop Sidebar */
+/* Dark Obsidian Desktop Sidebar */
 .oc-sidebar {
   position: fixed;
   inset: 0 auto 0 0;
@@ -15,9 +15,9 @@
   display: flex;
   flex-direction: column;
   padding: var(--space-6) var(--space-4) var(--space-4);
-  background: var(--navy);
-  color: var(--surface);
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background: #05060E;
+  color: #FFFFFF;
+  border-right: 1px solid var(--border);
 }
 
 .oc-sidebar-brand {
@@ -79,8 +79,8 @@
 }
 
 .oc-nav-link.is-active {
-  background: rgba(255, 255, 255, 0.12);
-  color: var(--surface);
+  background: rgba(79, 70, 255, 0.16);
+  color: #FFFFFF;
   font-weight: 600;
 }
 
@@ -90,7 +90,7 @@
   top: 6px;
   bottom: 6px;
   width: 3px;
-  background: var(--margin-red);
+  background: var(--accent-indigo);
   border-radius: 0 2px 2px 0;
 }
 
@@ -203,7 +203,7 @@
 .oc-account-menu a:hover,
 .oc-account-menu button:hover {
   background: var(--surface-subtle);
-  color: var(--navy);
+  color: var(--text);
 }
 
 .oc-account-menu button.is-danger {
@@ -224,7 +224,8 @@
   position: sticky;
   top: 0;
   z-index: 20;
-  background: var(--surface);
+  background: rgba(5, 6, 14, 0.84);
+  backdrop-filter: blur(18px) saturate(1.4);
   border-bottom: 1px solid var(--border);
   padding: var(--space-3) var(--space-8);
   display: flex;
@@ -302,14 +303,14 @@
 }
 
 .oc-mode-segment:hover:not(.is-active) {
-  background: rgba(255, 255, 255, 0.7);
-  color: var(--navy);
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
 }
 
 .oc-mode-segment.is-active {
-  background: var(--navy);
-  color: var(--surface);
-  box-shadow: 0 1px 2px rgba(20, 33, 61, 0.14);
+  background: var(--accent-indigo);
+  color: #FFFFFF;
+  box-shadow: var(--shadow-glow-sm);
 }
 
 .oc-mode-segment.is-active span {
@@ -368,7 +369,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
-  color: var(--navy);
+  color: var(--text);
   font-size: var(--text-14);
   font-weight: 500;
   text-decoration: none;
@@ -377,7 +378,7 @@
 
 .oc-sheet-nav-item.is-active {
   background: var(--navy);
-  border-color: var(--navy);
+  border-color: var(--text);
   color: var(--surface);
 }
 
@@ -464,7 +465,7 @@
     cursor: pointer;
   }
   .oc-mobile-tab.is-active {
-    color: var(--navy);
+    color: var(--text);
     font-weight: 700;
   }
   .oc-mobile-tab.is-active::after {

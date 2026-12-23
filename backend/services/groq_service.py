@@ -2,9 +2,13 @@
 
 import json
 import re
+import random
+import threading
+import time
 
 from flask import current_app, g
 from services.rate_limit import RateLimitExceeded, consume_ai_call
+from services.db import get_db
 
 
 class AIError(RuntimeError):
@@ -13,6 +17,59 @@ class AIError(RuntimeError):
 
 class AIRateLimitError(AIError):
     """Raised when an authenticated user exceeds their AI request allowance."""
+
+
+_queue_lock = threading.Lock()
+_queue_semaphore = None
+_provider_state_key = "groq:shared"
+
+
+def _semaphore():
+    global _queue_semaphore
+    size = max(1, int(current_app.config.get("AI_PROVIDER_CONCURRENCY", 1)))
+    with _queue_lock:
+        if _queue_semaphore is None or getattr(_queue_semaphore, "_studyai_size", None) != size:
+            _queue_semaphore = threading.BoundedSemaphore(size)
+            _queue_semaphore._studyai_size = size
+        return _queue_semaphore
+
+
+def provider_cooldown_seconds():
+    state = get_db().get("provider_limits", _provider_state_key) or {}
+    try: return max(0, int(float(state.get("cooldownUntil", 0)) - time.time()))
+    except (TypeError, ValueError): return 0
+
+
+def _set_provider_cooldown(seconds, category="temporary_rate_limit"):
+    get_db().put("provider_limits", _provider_state_key, {
+        "provider": "groq", "category": category,
+        "cooldownUntil": time.time() + max(1, seconds), "updatedAt": time.time(),
+    })
+
+
+def _retry_delay(error, default=30):
+    response = getattr(error, "response", None)
+    headers = getattr(response, "headers", None) or getattr(error, "headers", None) or {}
+    value = headers.get("retry-after") or headers.get("Retry-After")
+    try: return max(1, min(3600, int(float(value))))
+    except (TypeError, ValueError): pass
+    reset = headers.get("x-ratelimit-reset-requests") or headers.get("x-ratelimit-reset")
+    try: return max(1, min(3600, int(float(reset) - time.time())))
+    except (TypeError, ValueError): return default
+
+
+class _ProviderCooldown(AIRateLimitError): pass
+
+
+def _run_groq(operation):
+    cooldown = provider_cooldown_seconds()
+    if cooldown:
+        raise AIRateLimitError(f"Groq is cooling down after a rate limit. Retry in about {cooldown} seconds.")
+    with _semaphore():
+        cooldown = provider_cooldown_seconds()
+        if cooldown:
+            raise AIRateLimitError(f"Groq is cooling down after a rate limit. Retry in about {cooldown} seconds.")
+        return operation()
 
 
 def _strip_fences(content):
@@ -68,11 +125,18 @@ def _call_groq(system, user, retries):
             if "authentication" in name or status == 401:
                 raise AIError("Groq rejected the API key. Create a fresh key in Groq Console and update GROQ_API_KEY.") from error
             if "rate" in name or status == 429:
-                message = "The AI service is busy right now. Please wait a moment and try again."
+                delay = _retry_delay(error)
+                _set_provider_cooldown(delay)
+                message = f"Groq is rate-limited. Please retry in about {delay} seconds."
             elif "timeout" in name or "timeout" in str(error).lower():
                 message = "The AI service took too long to respond. Please try again."
             else:
                 message = "The AI service could not complete this request. Please try again."
+            if "rate" in name or status == 429:
+                # Do not create a retry storm. The shared cooldown blocks all categories.
+                if attempt >= max(0, retries):
+                    raise AIRateLimitError(message) from error
+                time.sleep(min(30, _retry_delay(error)) + random.uniform(0, 0.5))
             if attempt >= max(0, retries):
                 current_app.logger.warning("Groq request failed: %s", type(error).__name__)
                 raise AIError(message) from error
@@ -162,8 +226,13 @@ def call_groq_json(system, user, retries=2):
             raise vertex_error
 
     try:
-        return _call_groq(system, user, retries)
+        return _run_groq(lambda: _call_groq(system, user, min(retries, current_app.config.get("AI_PROVIDER_MAX_RETRIES", 2))))
     except AIError as groq_error:
+        # A provider cooldown is a successful diagnosis, not a reason to
+        # immediately call another provider. Preserve HTTP 429 semantics and
+        # avoid turning a Groq rate limit into a misleading 502.
+        if isinstance(groq_error, AIRateLimitError):
+            raise
         fallback_enabled = current_app.config.get("AI_VERTEX_FALLBACK", True)
         if vertex_available and fallback_enabled:
             current_app.logger.warning("Groq failed; trying Vertex AI fallback.")

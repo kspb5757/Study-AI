@@ -21,10 +21,13 @@ def build_analytics(attempts, materials=None, quizzes_by_id=None):
 
         quiz = quizzes_map.get(attempt.get("quizId")) or {}
         mat_ids = attempt.get("materialIds") or quiz.get("materialIds") or []
+        pct = float(attempt.get("percent", 0) or 0)
         for mid in mat_ids:
-            m_bucket = material_totals.setdefault(mid, {"sum": 0.0, "count": 0})
-            m_bucket["sum"] += float(attempt.get("percent", 0) or 0)
+            m_bucket = material_totals.setdefault(mid, {"sum": 0.0, "count": 0, "best": 0.0})
+            m_bucket["sum"] += pct
             m_bucket["count"] += 1
+            if pct > m_bucket["best"]:
+                m_bucket["best"] = pct
 
     topic_accuracy = [
         {"topic": topic, "percent": round(correct * 100 / total) if total else 0}
@@ -35,6 +38,7 @@ def build_analytics(attempts, materials=None, quizzes_by_id=None):
             "materialId": mid,
             "title": (materials_by_id.get(mid) or {}).get("title") or "Study material",
             "percent": round(vals["sum"] / vals["count"]) if vals["count"] else 0,
+            "bestScore": round(vals["best"]) if vals["count"] else 0,
             "attempts": vals["count"],
         }
         for mid, vals in material_totals.items()
@@ -57,6 +61,7 @@ def build_analytics(attempts, materials=None, quizzes_by_id=None):
                 "quizId": item.get("quizId"),
                 "date": item.get("date"),
                 "title": item.get("title"),
+                "materialIds": item.get("materialIds") or (quizzes_map.get(item.get("quizId")) or {}).get("materialIds") or [],
                 "percent": item.get("percent", 0),
                 "score": item.get("score"),
                 "total": item.get("total"),

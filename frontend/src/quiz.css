@@ -24,19 +24,19 @@
 }
 
 .oc-palette-btn:hover {
-  border-color: var(--navy);
+  border-color: var(--text);
   background: var(--surface-subtle);
 }
 
 .oc-palette-btn.is-answered {
   background: var(--surface-subtle);
-  border-color: var(--navy);
-  color: var(--navy);
+  border-color: var(--text);
+  color: var(--text);
 }
 
 .oc-palette-btn.is-current {
   background: var(--navy);
-  border-color: var(--navy);
+  border-color: var(--text);
   color: var(--surface);
 }
 
@@ -71,22 +71,22 @@
 }
 
 .oc-option-label:hover {
-  border-color: var(--navy);
+  border-color: var(--text);
   background: var(--page);
 }
 
 .oc-option-label.is-selected {
-  border-color: var(--navy);
+  border-color: var(--text);
   background: var(--surface-subtle);
   box-shadow: inset 3px 0 0 var(--navy);
   font-weight: 600;
-  color: var(--navy);
+  color: var(--text);
 }
 
 .oc-option-label input[type='radio'] {
   width: 18px;
   height: 18px;
-  accent-color: var(--navy);
+  accent-color: var(--text);
   flex-shrink: 0;
 }
 
@@ -111,7 +111,7 @@
   font-size: 3.25rem;
   font-weight: 700;
   line-height: 1;
-  color: var(--navy);
+  color: var(--text);
   margin: var(--space-3) 0 var(--space-2);
 }
 

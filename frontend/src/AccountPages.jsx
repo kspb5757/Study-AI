@@ -153,7 +153,7 @@ export function SettingsPage() {
           subtitle="This permanently deletes your StudyAI account data, including uploaded materials, study results, schedules, and quiz history. You will be signed out."
         />
         <div style={{ marginBottom: 16 }}>
-          <Link to="/privacy" style={{ color: 'var(--navy)', fontWeight: 600, fontSize: 'var(--text-14)' }}>
+          <Link to="/privacy" style={{ color: 'var(--text)', fontWeight: 600, fontSize: 'var(--text-14)' }}>
             Read the privacy details
           </Link>
         </div>

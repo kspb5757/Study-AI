@@ -63,7 +63,7 @@
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
-  color: var(--navy);
+  color: var(--text);
   font-size: var(--text-14);
   font-weight: 500;
   cursor: pointer;
@@ -78,7 +78,7 @@
   font-size: var(--text-40);
   font-weight: 700;
   line-height: 1;
-  color: var(--navy);
+  color: var(--text);
   margin: var(--space-2) 0;
 }
 
@@ -134,7 +134,7 @@
 .oc-schedule-materials legend {
   font-size: var(--text-14);
   font-weight: 600;
-  color: var(--navy);
+  color: var(--text);
   margin-bottom: var(--space-2);
 }
 
@@ -157,7 +157,7 @@
 }
 
 .oc-progress-meter-copy strong {
-  color: var(--navy);
+  color: var(--text);
 }
 
 .oc-timeline {
@@ -241,7 +241,7 @@
   width: 18px;
   height: 18px;
   margin-top: 3px;
-  accent-color: var(--navy);
+  accent-color: var(--text);
 }
 
 .oc-session-copy {
@@ -252,7 +252,7 @@
 
 .oc-session-copy strong {
   font-size: var(--text-14);
-  color: var(--navy);
+  color: var(--text);
 }
 
 .oc-session-copy small {

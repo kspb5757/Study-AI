@@ -32,6 +32,9 @@ class Config:
     MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "50"))
     AI_RATE_LIMIT = int(os.getenv("AI_RATE_LIMIT", "60"))
     AI_RATE_WINDOW_SECONDS = int(os.getenv("AI_RATE_WINDOW_SECONDS", "3600"))
+    AI_PROVIDER_CONCURRENCY = int(os.getenv("AI_PROVIDER_CONCURRENCY", "1"))
+    AI_PROVIDER_MAX_RETRIES = int(os.getenv("AI_PROVIDER_MAX_RETRIES", "2"))
+    AI_PROVIDER_BACKOFF_SECONDS = float(os.getenv("AI_PROVIDER_BACKOFF_SECONDS", "1"))
     JWT_DAYS = 7
     BASE_DIR = Path(__file__).resolve().parent
     STORAGE_BACKEND = os.getenv("STORAGE_BACKEND", "local").strip().lower()

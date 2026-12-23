@@ -13,16 +13,16 @@
 }
 
 .oc-logo-wordmark {
-  font-family: var(--font-sans);
+  font-family: var(--font-display);
   font-size: var(--oc-logo-wordmark-size, var(--text-20));
   font-weight: 700;
   letter-spacing: -0.03em;
   line-height: 1;
-  color: var(--navy);
+  color: var(--text);
 }
 
 .oc-logo--navy .oc-logo-wordmark {
-  color: var(--surface);
+  color: #FFFFFF;
 }
 
 /* Buttons */
@@ -32,12 +32,12 @@
   justify-content: center;
   gap: var(--space-2);
   min-height: 44px;
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-control);
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-pill);
   border: 1px solid transparent;
-  font-family: var(--font-sans);
+  font-family: var(--font-body);
   font-size: var(--text-14);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1;
   text-decoration: none;
   cursor: pointer;
@@ -45,63 +45,66 @@
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-out);
   white-space: nowrap;
 }
 
 .oc-btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.98);
 }
 
 .oc-btn:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
 .oc-btn--sm {
   min-height: 36px;
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-4);
 }
 
 .oc-btn--lg {
-  min-height: 48px;
-  padding: 0 var(--space-6);
+  min-height: 52px;
+  padding: 0 var(--space-8);
   font-size: var(--text-16);
 }
 
 .oc-btn--primary {
-  background: var(--navy);
-  color: var(--surface);
-  border-color: var(--navy);
+  background: var(--accent-indigo);
+  color: #FFFFFF;
+  border-color: transparent;
+  box-shadow: var(--shadow-glow-sm);
 }
 
 .oc-btn--primary:hover:not(:disabled) {
-  background: var(--navy-hover);
-  border-color: var(--navy-hover);
+  background: var(--accent-indigo-hover);
+  transform: scale(1.03);
 }
 
 .oc-btn--secondary {
-  background: var(--surface);
-  color: var(--navy);
+  background: transparent;
+  color: #FFFFFF;
   border-color: var(--border-strong);
 }
 
 .oc-btn--secondary:hover:not(:disabled) {
-  background: var(--surface-subtle);
-  border-color: var(--navy);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.45);
+  transform: scale(1.03);
 }
 
 .oc-btn--text {
   background: transparent;
-  color: var(--navy);
+  color: var(--text-soft);
   border-color: transparent;
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-3);
 }
 
 .oc-btn--text:hover:not(:disabled) {
-  background: var(--surface-subtle);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+  text-decoration: none;
 }
 
 .oc-btn--danger {
@@ -166,7 +169,7 @@
 
 .oc-card-title {
   font-size: var(--text-20);
-  color: var(--navy);
+  color: var(--text);
 }
 
 .oc-card-subtitle {
@@ -192,33 +195,33 @@
 }
 
 .oc-badge--navy {
-  background: var(--navy);
-  border-color: var(--navy);
-  color: var(--surface);
+  background: var(--accent-indigo);
+  border-color: var(--accent-indigo);
+  color: #FFFFFF;
 }
 
 .oc-badge--success {
   background: var(--success-soft);
-  border-color: rgba(31, 122, 77, 0.25);
+  border-color: rgba(52, 211, 153, 0.3);
   color: var(--success);
 }
 
 .oc-badge--danger {
   background: var(--margin-red-soft);
-  border-color: rgba(194, 56, 67, 0.25);
+  border-color: rgba(255, 90, 110, 0.3);
   color: var(--margin-red);
 }
 
 .oc-badge--warning {
   background: var(--warning-soft);
-  border-color: rgba(154, 91, 19, 0.25);
+  border-color: rgba(251, 191, 36, 0.3);
   color: var(--warning);
 }
 
 .oc-badge--highlight {
-  background: var(--highlight);
-  border-color: #e6c648;
-  color: var(--navy);
+  background: var(--accent-indigo);
+  border-color: var(--accent-indigo);
+  color: #FFFFFF;
   font-weight: 600;
 }
 
@@ -232,7 +235,7 @@
 .oc-field-label {
   font-size: var(--text-14);
   font-weight: 600;
-  color: var(--navy);
+  color: var(--text);
 }
 
 .oc-input,
@@ -263,7 +266,7 @@
 .oc-input:hover,
 .oc-select:hover,
 .oc-textarea:hover {
-  border-color: var(--navy);
+  border-color: var(--text);
 }
 
 .oc-field.has-error .oc-input,
@@ -296,7 +299,7 @@
 .oc-checkbox input[type='checkbox'] {
   width: 18px;
   height: 18px;
-  accent-color: var(--navy);
+  accent-color: var(--text);
   cursor: pointer;
 }
 
@@ -325,12 +328,12 @@
 }
 
 .oc-tab:hover {
-  color: var(--navy);
+  color: var(--text);
 }
 
 .oc-tab.is-active {
   background: var(--surface);
-  color: var(--navy);
+  color: var(--text);
   box-shadow: 0 1px 2px rgba(20, 33, 61, 0.08);
 }
 
@@ -402,13 +405,13 @@
 }
 
 .oc-breadcrumbs a:hover {
-  color: var(--navy);
+  color: var(--text);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .oc-breadcrumbs [aria-current='page'] {
-  color: var(--navy);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -502,12 +505,12 @@
   margin-bottom: var(--space-3);
   border-radius: var(--radius-pill);
   background: var(--surface-subtle);
-  color: var(--navy);
+  color: var(--text);
 }
 
 .oc-empty-title {
   font-size: var(--text-20);
-  color: var(--navy);
+  color: var(--text);
 }
 
 .oc-empty-desc {
@@ -548,7 +551,7 @@
   font-family: var(--font-sans);
   font-size: var(--text-16);
   font-weight: 600;
-  color: var(--navy);
+  color: var(--text);
   margin-bottom: 2px;
 }
 
@@ -608,7 +611,7 @@
   font-family: var(--font-sans);
   font-size: var(--text-16);
   font-weight: 600;
-  color: var(--navy);
+  color: var(--text);
 }
 
 .oc-confirm-desc {
@@ -629,7 +632,8 @@
   position: fixed;
   inset: 0;
   z-index: 60;
-  background: rgba(20, 33, 61, 0.45);
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -669,7 +673,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-control);
   background: var(--surface);
-  color: var(--navy);
+  color: var(--text);
   cursor: pointer;
 }
 

@@ -169,7 +169,7 @@ export function SchedulePage() {
                   </div>
                 ) : (
                   <p style={{ fontSize: 'var(--text-14)', color: 'var(--text-soft)' }}>
-                    Add notes before creating a study plan. <Link to="/app/materials" style={{ color: 'var(--navy)', fontWeight: 600 }}>Go to materials</Link>
+                    Add notes before creating a study plan. <Link to="/app/materials" style={{ color: 'var(--text)', fontWeight: 600 }}>Go to materials</Link>
                   </p>
                 )}
               </fieldset>
@@ -320,13 +320,13 @@ export function AnalyticsPage() {
   const topicSummary = topics.length ? `Topic accuracy: ${topics.map((topic) => `${topic.topic}, ${topic.percent}%`).join('; ')}.` : 'No topic accuracy data is available yet.'
 
   const tooltipStyle = {
-    border: '1px solid #D9DDE8',
-    borderRadius: '6px',
-    backgroundColor: '#FFFFFF',
-    color: '#14213D',
-    fontFamily: 'Inter, sans-serif',
+    border: '1px solid rgba(255, 255, 255, 0.16)',
+    borderRadius: '10px',
+    backgroundColor: '#090A14',
+    color: '#FFFFFF',
+    fontFamily: 'DM Sans, Inter, sans-serif',
     fontSize: '13px',
-    boxShadow: '0 4px 12px rgba(20, 33, 61, 0.08)',
+    boxShadow: '0 12px 32px rgba(0, 0, 0, 0.65)',
   }
 
   return (
@@ -385,19 +385,19 @@ export function AnalyticsPage() {
                 <div className="oc-chart-wrap" role="img" aria-label="Line chart showing quiz scores over time">
                   <ResponsiveContainer width="100%" height={260}>
                     <LineChart data={attempts} margin={{ top: 12, right: 16, left: -12, bottom: 0 }} accessibilityLayer>
-                      <CartesianGrid vertical={false} stroke="#D9DDE8" strokeDasharray="3 3" />
-                      <XAxis dataKey="date" tickFormatter={(value) => prettyDate(value)} tick={{ fill: '#4B5565', fontSize: 12 }} axisLine={{ stroke: '#D9DDE8' }} tickLine={false} />
-                      <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={{ fill: '#4B5565', fontSize: 12 }} axisLine={false} tickLine={false} />
+                      <CartesianGrid vertical={false} stroke="rgba(255, 255, 255, 0.12)" strokeDasharray="3 3" />
+                      <XAxis dataKey="date" tickFormatter={(value) => prettyDate(value)} tick={{ fill: 'rgba(255, 255, 255, 0.65)', fontSize: 12 }} axisLine={{ stroke: 'rgba(255, 255, 255, 0.16)' }} tickLine={false} />
+                      <YAxis domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={{ fill: 'rgba(255, 255, 255, 0.65)', fontSize: 12 }} axisLine={false} tickLine={false} />
                       <Tooltip contentStyle={tooltipStyle} formatter={(value) => [`${value}%`, 'Score']} labelFormatter={(value) => prettyDate(value, { month: 'long', day: 'numeric', year: 'numeric' })} />
                       <Line
                         type="monotone"
                         dataKey="percent"
                         name="Score"
-                        stroke="#14213D"
+                        stroke="#4F46FF"
                         strokeWidth={2.5}
                         isAnimationActive={!prefersReduced}
-                        dot={{ fill: '#FFE066', stroke: '#14213D', strokeWidth: 2, r: 4 }}
-                        activeDot={{ fill: '#14213D', stroke: '#FFFFFF', strokeWidth: 2, r: 6 }}
+                        dot={{ fill: '#8B85FF', stroke: '#4F46FF', strokeWidth: 2, r: 4 }}
+                        activeDot={{ fill: '#FFFFFF', stroke: '#4F46FF', strokeWidth: 2, r: 6 }}
                       />
                     </LineChart>
                   </ResponsiveContainer>
@@ -416,13 +416,13 @@ export function AnalyticsPage() {
                 <div className="oc-chart-wrap" role="img" aria-label="Horizontal bar chart showing accuracy by topic">
                   <ResponsiveContainer width="100%" height={Math.max(240, topics.length * 44)}>
                     <BarChart data={topics} layout="vertical" margin={{ top: 8, right: 24, left: 12, bottom: 8 }} accessibilityLayer>
-                      <CartesianGrid horizontal={false} stroke="#D9DDE8" />
-                      <XAxis type="number" domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={{ fill: '#4B5565', fontSize: 12 }} axisLine={{ stroke: '#D9DDE8' }} tickLine={false} />
-                      <YAxis type="category" dataKey="topic" width={120} tick={{ fill: '#1F2937', fontSize: 12 }} axisLine={false} tickLine={false} />
+                      <CartesianGrid horizontal={false} stroke="rgba(255, 255, 255, 0.12)" />
+                      <XAxis type="number" domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={{ fill: 'rgba(255, 255, 255, 0.65)', fontSize: 12 }} axisLine={{ stroke: 'rgba(255, 255, 255, 0.16)' }} tickLine={false} />
+                      <YAxis type="category" dataKey="topic" width={120} tick={{ fill: '#FFFFFF', fontSize: 12 }} axisLine={false} tickLine={false} />
                       <Tooltip contentStyle={tooltipStyle} formatter={(value) => [`${value}%`, 'Accuracy']} />
                       <Bar dataKey="percent" name="Accuracy" barSize={16} radius={[0, 4, 4, 0]} isAnimationActive={!prefersReduced}>
                         {topics.map((topic) => (
-                          <Cell key={topic.topic} fill={Number(topic.percent) < 60 ? '#C23843' : '#14213D'} />
+                          <Cell key={topic.topic} fill={Number(topic.percent) < 60 ? '#FF5A6E' : '#4F46FF'} />
                         ))}
                       </Bar>
                     </BarChart>
@@ -447,7 +447,7 @@ export function AnalyticsPage() {
                 {weakest.map((topic) => (
                   <li key={topic.topic}>
                     <div>
-                      <strong style={{ display: 'block', color: 'var(--navy)' }}>{topic.topic}</strong>
+                      <strong style={{ display: 'block', color: 'var(--text)' }}>{topic.topic}</strong>
                       <span style={{ fontSize: 'var(--text-14)', color: 'var(--text-soft)' }}>
                         {topic.percent}% accuracy · Needs practice
                       </span>

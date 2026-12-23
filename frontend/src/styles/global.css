@@ -25,10 +25,10 @@ body {
 }
 
 h1, h2, h3, h4 {
-  font-family: var(--font-serif);
-  color: var(--navy);
+  font-family: var(--font-display);
+  color: var(--text);
   margin: 0;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
 }
 
 h1 {
@@ -76,14 +76,14 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
 [tabindex]:focus-visible {
-  outline: 2px solid var(--navy);
+  outline: 2px solid var(--accent-indigo-hover);
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
 }
 
 ::selection {
-  background: var(--highlight);
-  color: var(--navy);
+  background: var(--accent-indigo);
+  color: #FFFFFF;
 }
 
 .visually-hidden {
@@ -118,7 +118,7 @@ textarea:focus-visible,
 }
 
 .oc-reading-prose {
-  font-family: var(--font-serif);
+  font-family: var(--font-body);
   font-size: var(--text-16);
   line-height: var(--leading-reading);
   max-width: var(--reading-width);
@@ -126,10 +126,11 @@ textarea:focus-visible,
 }
 
 .oc-highlight {
-  background: var(--highlight);
-  color: var(--navy);
-  padding: 0.1em 0.3em;
-  border-radius: 3px;
+  background: var(--accent-indigo-soft);
+  color: #FFFFFF;
+  border: 1px solid rgba(139, 133, 255, 0.35);
+  padding: 0.1em 0.35em;
+  border-radius: 6px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -157,8 +158,8 @@ textarea:focus-visible,
 .oc-ambient-gradient {
   position: absolute;
   inset: -15%;
-  background: linear-gradient(125deg, #EEF2FF 0%, #F6F7FB 48%, #E8F6F8 100%);
-  background-size: 200% 200%;
+  background: var(--gradient-hero);
+  background-size: 160% 160%;
   animation: oc-bg-drift 28s ease-in-out infinite;
 }
 
@@ -176,14 +177,8 @@ textarea:focus-visible,
 .oc-ambient-rules {
   position: absolute;
   inset: 0;
-  background-image: repeating-linear-gradient(
-    to bottom,
-    transparent 0,
-    transparent 39px,
-    rgba(217, 221, 232, 0.35) 39px,
-    rgba(217, 221, 232, 0.35) 40px
-  );
-  opacity: 0.45;
+  background-image: radial-gradient(circle at 50% 0%, rgba(79, 70, 255, 0.08), transparent 65%);
+  opacity: 0.7;
 }
 
 .oc-ambient-shapes {
@@ -193,8 +188,8 @@ textarea:focus-visible,
 
 .oc-ambient-shape {
   position: absolute;
-  color: var(--navy);
-  opacity: 0.055;
+  color: var(--accent-indigo-hover);
+  opacity: 0.07;
   transform: translate3d(
     calc(var(--ptr-x) * var(--depth, 16) * 1px),
     calc(var(--ptr-y) * var(--depth, 16) * 1px),

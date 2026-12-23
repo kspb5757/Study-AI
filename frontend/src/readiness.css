@@ -19,7 +19,7 @@
 .oc-readiness-fieldset legend {
   font-size: var(--text-14);
   font-weight: 600;
-  color: var(--navy);
+  color: var(--text);
   margin-bottom: var(--space-2);
 }
 
@@ -67,7 +67,7 @@
   font-family: var(--font-serif);
   font-size: var(--text-32);
   font-weight: 700;
-  color: var(--navy);
+  color: var(--text);
 }
 
 .oc-components-list {
@@ -87,7 +87,7 @@
 .oc-comp-label strong {
   display: block;
   font-size: var(--text-14);
-  color: var(--navy);
+  color: var(--text);
 }
 
 .oc-comp-label small {

@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timezone
 from io import BytesIO
 from flask import current_app, g
-from services.groq_service import AIError, AIRateLimitError, _parse_json
+from services.groq_service import AIError, AIRateLimitError, _parse_json, _run_groq
 from services.rate_limit import RateLimitExceeded, consume_ai_call
 from services.db import get_db
 
@@ -36,7 +36,7 @@ def retry_after_seconds(error, default=30):
         try: return max(1, min(3600, int(float(reset) - time.time()))) if reset else default
         except (TypeError, ValueError): return default
 
-def _provider_state_key(): return f"{current_app.config.get('OCR_PROVIDER', 'groq')}:ocr"
+def _provider_state_key(): return f"{current_app.config.get('OCR_PROVIDER', 'groq')}:shared"
 
 def provider_cooldown_seconds():
     state = get_db().get("provider_limits", _provider_state_key())
@@ -45,7 +45,10 @@ def provider_cooldown_seconds():
     except (TypeError, ValueError): return 0
 
 def _set_provider_cooldown(seconds, category="temporary_rate_limit"):
-    get_db().put("provider_limits", _provider_state_key(), {"provider": current_app.config.get("OCR_PROVIDER", "groq"), "category": category, "cooldownUntil": time.time() + max(1, seconds), "updatedAt": datetime.now(timezone.utc).isoformat()})
+    state = {"provider": current_app.config.get("OCR_PROVIDER", "groq"), "category": category, "cooldownUntil": time.time() + max(1, seconds), "updatedAt": datetime.now(timezone.utc).isoformat()}
+    get_db().put("provider_limits", _provider_state_key(), state)
+    # Keep the legacy OCR record for existing operators and deployments.
+    get_db().put("provider_limits", f"{current_app.config.get('OCR_PROVIDER', 'groq')}:ocr", state)
 
 OCR_INSTRUCTION = """You are an expert handwritten document recognition system.
 
@@ -72,7 +75,7 @@ def render_page(pdf_bytes, page_index):
 
 transcribe_image = lambda image_bytes: transcribe_page(image_bytes)
 
-def transcribe_page(image_bytes, mime_type="image/jpeg", retries=2):
+def _transcribe_page(image_bytes, mime_type="image/jpeg", retries=2):
     cooldown = provider_cooldown_seconds()
     if cooldown:
         raise AIRateLimitError(f"OCR provider cooldown is active. Retry in about {cooldown} seconds.")
@@ -140,3 +143,11 @@ def transcribe_page(image_bytes, mime_type="image/jpeg", retries=2):
     text = str(result.get("transcribed_text") or result.get("text") or "")
     confidence = max(0, min(1, float(result.get("confidence", 0))))
     return {"text": text, "confidence": confidence}
+
+
+def transcribe_page(image_bytes, mime_type="image/jpeg", retries=2):
+    """Run OCR through the same provider queue as summaries, cards and quizzes."""
+    provider = current_app.config.get("OCR_PROVIDER", "groq").lower()
+    if provider == "groq":
+        return _run_groq(lambda: _transcribe_page(image_bytes, mime_type, retries))
+    return _transcribe_page(image_bytes, mime_type, retries)

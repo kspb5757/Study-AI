@@ -61,19 +61,19 @@ export default function AboutPage() {
 
         <ul className="oc-about-grid">
           <Card as="li" padding="sm">
-            <strong style={{ display: 'block', color: 'var(--navy)', marginBottom: 4 }}>React</strong>
+            <strong style={{ display: 'block', color: 'var(--text)', marginBottom: 4 }}>React</strong>
             <span style={{ fontSize: 'var(--text-14)', color: 'var(--text-soft)' }}>Pages, forms, charts, and study interactions.</span>
           </Card>
           <Card as="li" padding="sm">
-            <strong style={{ display: 'block', color: 'var(--navy)', marginBottom: 4 }}>Flask</strong>
+            <strong style={{ display: 'block', color: 'var(--text)', marginBottom: 4 }}>Flask</strong>
             <span style={{ fontSize: 'var(--text-14)', color: 'var(--text-soft)' }}>Authentication, API routes, and request handling.</span>
           </Card>
           <Card as="li" padding="sm">
-            <strong style={{ display: 'block', color: 'var(--navy)', marginBottom: 4 }}>Firestore</strong>
+            <strong style={{ display: 'block', color: 'var(--text)', marginBottom: 4 }}>Firestore</strong>
             <span style={{ fontSize: 'var(--text-14)', color: 'var(--text-soft)' }}>Account materials, results, schedules, and progress.</span>
           </Card>
           <Card as="li" padding="sm">
-            <strong style={{ display: 'block', color: 'var(--navy)', marginBottom: 4 }}>Groq</strong>
+            <strong style={{ display: 'block', color: 'var(--text)', marginBottom: 4 }}>Groq</strong>
             <span style={{ fontSize: 'var(--text-14)', color: 'var(--text-soft)' }}>AI-generated summaries, cards, quizzes, and study plans.</span>
           </Card>
         </ul>

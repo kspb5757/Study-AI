@@ -74,6 +74,12 @@ def create_app(config_object=None):
         app.logger.exception("Unhandled API error")
         return jsonify(error="Something went wrong on the server."), 500
 
+    @app.errorhandler(429)
+    def too_many_requests(error):
+        response = jsonify(error=getattr(error, "description", "AI provider rate limit reached. Please retry shortly."))
+        response.headers["Retry-After"] = str(getattr(error, "retry_after", 30))
+        return response, 429
+
     return app
 
 

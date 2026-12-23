@@ -1,6 +1,8 @@
 import { mockRequest } from './mockApi.js'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
+const aiInflight = new Map()
+const aiPaths = ['/summary', '/flashcards', '/quiz/generate', '/ocr-page']
 
 function materialIdFromPath(path) {
   const match = path.match(/^\/materials\/([^/]+)/)
@@ -42,10 +44,14 @@ async function request(method, path, body) {
   const endpoint = `${method} ${path}`
   if (import.meta.env.VITE_USE_MOCK === 'true') return mockRequest(endpoint, body)
 
+  const isAiRequest = method === 'POST' && aiPaths.some((item) => path.includes(item))
+  const dedupeKey = isAiRequest ? `${endpoint}:${body instanceof FormData ? '' : JSON.stringify(body || {})}` : null
+  if (dedupeKey && aiInflight.has(dedupeKey)) return aiInflight.get(dedupeKey)
+
   const token = localStorage.getItem('studyai_token')
   const isFormData = body instanceof FormData
   let response
-  try {
+  const execute = (async () => { try {
     response = await fetch(`${API_URL}${path}`, {
       method,
       headers: {
@@ -61,12 +67,28 @@ async function request(method, path, body) {
     if (response.status === 401 && token && path !== '/auth/login' && path !== '/auth/register') expireSession()
     let message = `Request failed (${response.status})`
     let payload = null
-    try { payload = await response.json(); message = payload.message || payload.error || message } catch { /* response has no JSON body */ }
+    try {
+      payload = await response.json()
+      message = payload.message || payload.error || message
+      if (response.status === 429) {
+        const seconds = Number(response.headers.get('Retry-After') || 0)
+        if (seconds > 0) {
+          message = `${message} Retry in ${seconds}s.`
+          window.dispatchEvent(new CustomEvent('studyai:ai-rate-limit', { detail: { seconds } }))
+        }
+      }
+    } catch { /* response has no JSON body */ }
     logApiFailure(method, path, response.status, payload)
     throw new Error(message)
   }
   if (response.status === 204) return null
   return response.json()
+  })()
+  if (dedupeKey) {
+    aiInflight.set(dedupeKey, execute)
+    try { return await execute } finally { aiInflight.delete(dedupeKey) }
+  }
+  return execute
 }
 
 export const register = (data) => request('POST', '/auth/register', data)

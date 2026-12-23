@@ -26,7 +26,7 @@
   place-items: center;
   background: var(--surface-subtle);
   border: 2px solid var(--border-strong);
-  color: var(--navy);
+  color: var(--text);
   flex-shrink: 0;
 }
 
@@ -45,9 +45,9 @@
 
 .oc-voice-orb.is-speaking {
   background: var(--navy);
-  border-color: var(--navy);
+  border-color: var(--text);
   color: var(--surface);
-  box-shadow: 0 0 0 6px rgba(20, 33, 61, 0.12);
+  box-shadow: 0 0 0 6px rgba(79, 70, 255, 0.25);
 }
 
 .oc-voice-controls {
@@ -59,11 +59,11 @@
 
 .oc-voice-interim {
   padding: var(--space-3) var(--space-4);
-  background: var(--highlight-soft);
-  border: 1px solid #e6c648;
+  background: var(--accent-indigo-soft);
+  border: 1px solid rgba(139, 133, 255, 0.4);
   border-radius: var(--radius-control);
   font-size: var(--text-14);
-  color: var(--navy);
+  color: #FFFFFF;
 }
 
 .oc-voice-notice {

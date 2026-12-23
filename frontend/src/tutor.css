@@ -29,7 +29,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
   background: var(--surface);
-  color: var(--navy);
+  color: var(--text);
   font-size: var(--text-14);
   font-weight: 500;
   cursor: pointer;
@@ -38,7 +38,7 @@
 
 .oc-suggestion-chip:hover:not(:disabled) {
   background: var(--surface-subtle);
-  border-color: var(--navy);
+  border-color: var(--text);
 }
 
 .oc-chat-stream {
@@ -114,7 +114,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-pill);
   background: var(--page);
-  color: var(--navy);
+  color: var(--text);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -122,7 +122,7 @@
 
 .oc-citation-chip.is-open {
   background: var(--navy);
-  border-color: var(--navy);
+  border-color: var(--text);
   color: var(--surface);
 }
 
@@ -138,7 +138,7 @@
 .oc-citation-snippet small {
   display: block;
   font-weight: 700;
-  color: var(--navy);
+  color: var(--text);
   margin-bottom: 4px;
 }
 

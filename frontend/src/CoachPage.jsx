@@ -203,7 +203,7 @@ export default function CoachPage() {
                         {item.latestPercent}% accuracy · {item.attempts} {item.attempts === 1 ? 'attempt' : 'attempts'}
                       </p>
                       {item.pagesToRevise?.length > 0 && (
-                        <p style={{ fontSize: 13, color: 'var(--navy)', marginBottom: 14 }}>
+                        <p style={{ fontSize: 13, color: 'var(--text)', marginBottom: 14 }}>
                           Pages to revise: {item.pagesToRevise.map((p) => `p. ${p}`).join(', ')}
                         </p>
                       )}
@@ -249,7 +249,7 @@ export default function CoachPage() {
                       <Badge variant="danger">{wq.topic}</Badge>
                       <span style={{ fontSize: 12, color: 'var(--text-soft)' }}>{wq.quizTitle}</span>
                     </div>
-                    <strong style={{ display: 'block', color: 'var(--navy)', marginBottom: 6 }}>{wq.question}</strong>
+                    <strong style={{ display: 'block', color: 'var(--text)', marginBottom: 6 }}>{wq.question}</strong>
                     <p style={{ fontSize: 'var(--text-14)', marginBottom: 4 }}>
                       <span style={{ color: 'var(--margin-red)', fontWeight: 600 }}>Your answer: </span>
                       {wq.yourAnswer ? String(wq.yourAnswer) : 'No answer'}

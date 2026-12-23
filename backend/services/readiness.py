@@ -205,7 +205,9 @@ def compute_readiness(
 
         measured_values = [accuracy_by_key[t.casefold()] for t in topics if t.casefold() in accuracy_by_key]
         has_measured = len(measured_values) > 0
-        performance = (sum(measured_values) / len(measured_values)) if has_measured else 0.0
+        # Stabilize values such as 0.8 + 0.4, which otherwise become
+        # 59.999999... and can lower the final integer score unexpectedly.
+        performance = round(sum(measured_values) / len(measured_values), 10) if has_measured else 0.0
         covered_count = sum(
             1 for t in topics if (t.casefold() in completed_keys or t.casefold() in accuracy_by_key)
         )

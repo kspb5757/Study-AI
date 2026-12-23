@@ -24,15 +24,15 @@ import {
 } from './components/ui/index.js'
 
 const palette = [
-  ['Page', '#F6F7FB', 'var(--page)'],
-  ['Surface', '#FFFFFF', 'var(--surface)'],
-  ['Navy', '#14213D', 'var(--navy)'],
-  ['Text', '#1F2937', 'var(--text)'],
-  ['Text soft', '#4B5565', 'var(--text-soft)'],
-  ['Margin red', '#C23843', 'var(--margin-red)'],
-  ['Highlight', '#FFE066', 'var(--highlight)'],
-  ['Success', '#1F7A4D', 'var(--success)'],
-  ['Border', '#D9DDE8', 'var(--border)'],
+  ['Page', '#000000', 'var(--page)'],
+  ['Surface', '#090A14', 'var(--surface)'],
+  ['Accent Indigo', '#4F46FF', 'var(--accent-indigo)'],
+  ['Text', '#FFFFFF', 'var(--text)'],
+  ['Text soft', 'rgba(255,255,255,0.72)', 'var(--text-soft)'],
+  ['Danger', '#FF5A6E', 'var(--margin-red)'],
+  ['Highlight', '#8B85FF', 'var(--highlight)'],
+  ['Success', '#34D399', 'var(--success)'],
+  ['Border', 'rgba(255,255,255,0.12)', 'var(--border)'],
 ]
 
 export default function DesignSystemPage() {
@@ -75,7 +75,7 @@ export default function DesignSystemPage() {
               <div key={name} style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-control)', overflow: 'hidden', background: 'var(--surface)' }}>
                 <div style={{ height: 56, backgroundColor: token, borderBottom: '1px solid var(--border)' }} />
                 <div style={{ padding: '10px 12px' }}>
-                  <strong style={{ display: 'block', fontSize: 'var(--text-14)', color: 'var(--navy)' }}>{name}</strong>
+                  <strong style={{ display: 'block', fontSize: 'var(--text-14)', color: 'var(--text)' }}>{name}</strong>
                   <code style={{ fontSize: 12, color: 'var(--text-soft)' }}>{hex}</code>
                 </div>
               </div>
@@ -86,7 +86,7 @@ export default function DesignSystemPage() {
         <Card>
           <CardHeader title="Typography" subtitle="Source Serif 4 for headings, Inter for interface and body (14, 16, 20, 24, 32, 40)" />
           <div style={{ display: 'grid', gap: 16 }}>
-            <div><code style={{ fontSize: 12, color: 'var(--text-soft)' }}>40px · Source Serif 4</code><div style={{ fontFamily: 'var(--font-serif)', fontSize: 'var(--text-40)', fontWeight: 700, color: 'var(--navy)', lineHeight: 1.15 }}>Your notes, ready for exam day.</div></div>
+            <div><code style={{ fontSize: 12, color: 'var(--text-soft)' }}>40px · Source Serif 4</code><div style={{ fontFamily: 'var(--font-serif)', fontSize: 'var(--text-40)', fontWeight: 700, color: 'var(--text)', lineHeight: 1.15 }}>Your notes, ready for exam day.</div></div>
             <div><code style={{ fontSize: 12, color: 'var(--text-soft)' }}>32px · Source Serif 4</code><h1>Material Summary &amp; Review</h1></div>
             <div><code style={{ fontSize: 12, color: 'var(--text-soft)' }}>24px · Source Serif 4</code><h2>Key Concepts &amp; Definitions</h2></div>
             <div><code style={{ fontSize: 12, color: 'var(--text-soft)' }}>20px · Source Serif 4</code><h3>Chapter 4: Photosynthesis</h3></div>

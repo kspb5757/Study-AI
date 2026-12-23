@@ -179,6 +179,11 @@ def generate_quiz():
     for material in materials:
         chunks.extend(chunk["text"] for chunk in get_chunks(material["id"]))
     context = build_context(chunks, limit=12000)
+    raw_excluded = body.get("excludedQuestions")
+    excluded_questions = (
+        [str(q).strip()[:240] for q in raw_excluded if str(q).strip()][:30]
+        if isinstance(raw_excluded, list) else None
+    )
     try:
         quiz = create_quiz_from_context(
             [material["id"] for material in materials],
@@ -187,6 +192,7 @@ def generate_quiz():
             count=count,
             types=types,
             mode=mode,
+            excluded_questions=excluded_questions or None,
         )
     except AIRateLimitError as error:
         return jsonify(error=str(error)), 429
@@ -204,6 +210,7 @@ def list_attempts():
         "id": item.get("id"),
         "quizId": item.get("quizId"),
         "title": item.get("title"),
+        "materialIds": item.get("materialIds") or [],
         "date": item.get("date"),
         "percent": item.get("percent", 0),
         "score": item.get("score"),

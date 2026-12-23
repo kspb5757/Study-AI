@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 import {
   deleteMaterial, generateFlashcards, generateQuiz, generateSummary,
-  getMaterial, getMaterials, updateMaterial, uploadMaterial, ocrPage, finishOcr, getOcrPages, getOcrStatus,
+  getAnalytics, getMaterial, getMaterials, updateMaterial, uploadMaterial, ocrPage, finishOcr, getOcrPages, getOcrStatus,
 } from './api.js'
 import { useAuth } from './AuthContext.jsx'
 import { ModeBadge, ModeSelector } from './ModeSelector.jsx'
@@ -122,8 +122,10 @@ function MaterialStatusBadge({ status }) {
 
 export function MaterialsPage() {
   const showToast = useToast()
+  const navigate = useNavigate()
   const inputRef = useRef(null)
   const [materials, setMaterials] = useState([])
+  const [materialStats, setMaterialStats] = useState({})
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [uploadError, setUploadError] = useState('')
@@ -144,7 +146,19 @@ export function MaterialsPage() {
   async function loadMaterials() {
     setLoading(true)
     setLoadError('')
-    try { setMaterials(await getMaterials()); return true }
+    try {
+      const [matList, analytics] = await Promise.all([
+        getMaterials(),
+        getAnalytics().catch(() => null),
+      ])
+      setMaterials(matList)
+      const statsMap = {}
+      for (const entry of analytics?.materialAccuracy || []) {
+        statsMap[entry.materialId] = entry
+      }
+      setMaterialStats(statsMap)
+      return true
+    }
     catch (error) { setLoadError(error.message || 'Your materials could not be loaded.'); return false }
     finally { setLoading(false) }
   }
@@ -447,13 +461,20 @@ export function MaterialsPage() {
             <thead>
               <tr>
                 <th scope="col">Material</th>
+                <th scope="col">Subject</th>
                 <th scope="col">Added</th>
-                <th scope="col">Study tools</th>
+                <th scope="col">Status</th>
+                <th scope="col">Quizzes</th>
                 <th scope="col"><span className="visually-hidden">Actions</span></th>
               </tr>
             </thead>
             <tbody>
-              {materials.map((material) => (
+              {materials.map((material) => {
+                const ready = ['ready', 'uploaded', 'completed'].includes(material.status || 'completed')
+                const stats = materialStats[material.id]
+                const attemptCount = stats?.attempts ?? 0
+                const bestScore = stats?.bestScore ?? 0
+                return (
                 <tr key={material.id}>
                   <td>
                     <Link className="oc-material-link" to={`/app/materials/${encodeURIComponent(material.id)}`}>
@@ -461,6 +482,7 @@ export function MaterialsPage() {
                     </Link>
                     <span className="oc-material-filename">{material.filename}</span>
                   </td>
+                  <td>{material.subject || material.title}</td>
                   <td style={{ whiteSpace: 'nowrap', color: 'var(--text-soft)' }}>
                     {formatDate(material.createdAt)}
                   </td>
@@ -473,6 +495,16 @@ export function MaterialsPage() {
                       <Badge variant={material.hasFlashcards ? 'success' : 'neutral'}>
                         {material.hasFlashcards ? 'Flashcards ready' : 'Flashcards not created'}
                       </Badge>
+                    </div>
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                      <span style={{ fontSize: 13, fontWeight: 600 }}>
+                        {attemptCount} {attemptCount === 1 ? 'attempt' : 'attempts'}
+                      </span>
+                      <span style={{ fontSize: 12, color: 'var(--text-soft)' }}>
+                        {attemptCount > 0 ? `Best: ${bestScore}%` : 'No score yet'}
+                      </span>
                     </div>
                   </td>
                   <td style={{ textAlign: 'right' }}>
@@ -492,19 +524,38 @@ export function MaterialsPage() {
                         </Button>
                       </div>
                     ) : (
-                      <Button
-                        variant="text"
-                        size="sm"
-                        aria-label={`Delete ${material.title}`}
-                        onClick={() => setConfirmingId(material.id)}
-                      >
-                        <Trash2 size={15} aria-hidden="true" />
-                        Delete
-                      </Button>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2 }}>
+                          <Button
+                            variant="primary"
+                            size="sm"
+                            disabled={!ready}
+                            title={!ready ? 'Still processing — quiz will unlock when text extraction finishes' : undefined}
+                            onClick={() => navigate(`/app/quiz?startMaterial=${encodeURIComponent(material.id)}`)}
+                          >
+                            {ready ? 'Start quiz' : 'Processing…'}
+                          </Button>
+                          {!ready && (
+                            <span style={{ fontSize: 11, color: 'var(--text-soft)' }}>
+                              Available once processing finishes
+                            </span>
+                          )}
+                        </div>
+                        <Button
+                          variant="text"
+                          size="sm"
+                          aria-label={`Delete ${material.title}`}
+                          onClick={() => setConfirmingId(material.id)}
+                        >
+                          <Trash2 size={15} aria-hidden="true" />
+                          Delete
+                        </Button>
+                      </div>
                     )}
                   </td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </Table>
         )}
@@ -674,10 +725,22 @@ export function MaterialDetailPage() {
   const [quizLoading, setQuizLoading] = useState(false)
   const [subjectInput, setSubjectInput] = useState('')
   const [savingSubject, setSavingSubject] = useState(false)
+  const [retrySeconds, setRetrySeconds] = useState(0)
 
   const summary = pickModeSummary(material, learningMode)
   const flashcardSet = pickModeFlashcards(material, learningMode)
   const cards = flashcardSet ? (flashcardSet.cards || flashcardSet) : null
+
+  useEffect(() => {
+    const onRateLimit = (event) => setRetrySeconds(Math.max(0, Number(event.detail?.seconds || 0)))
+    window.addEventListener('studyai:ai-rate-limit', onRateLimit)
+    return () => window.removeEventListener('studyai:ai-rate-limit', onRateLimit)
+  }, [])
+  useEffect(() => {
+    if (!retrySeconds) return undefined
+    const timer = window.setInterval(() => setRetrySeconds((value) => Math.max(0, value - 1)), 1000)
+    return () => window.clearInterval(timer)
+  }, [retrySeconds])
 
   async function loadMaterial() {
     setLoading(true)
@@ -769,6 +832,7 @@ export function MaterialDetailPage() {
 
   return (
     <div className="oc-study-page">
+      {retrySeconds > 0 && <div className="oc-callout" role="status">AI provider cooldown: retry in {retrySeconds}s.</div>}
       <PageHeader
         eyebrow="Study material"
         title={material?.title || 'Untitled material'}
@@ -865,7 +929,7 @@ export function MaterialDetailPage() {
                     <h3 style={{ fontSize: 'var(--text-20)' }}>Topic breakdown</h3>
                     {summary.topicExplanations.map((item) => (
                       <div key={item.topic} style={{ padding: '10px 14px', background: 'var(--page)', borderRadius: 'var(--radius-control)', border: '1px solid var(--border)' }}>
-                        <strong style={{ color: 'var(--navy)' }}>{item.topic}</strong>
+                        <strong style={{ color: 'var(--text)' }}>{item.topic}</strong>
                         <p className="oc-reading-prose" style={{ marginTop: 4 }}>{item.explanation}</p>
                       </div>
                     ))}
@@ -877,7 +941,7 @@ export function MaterialDetailPage() {
                     <dl style={{ margin: 0, display: 'grid', gap: 8 }}>
                       {summary.importantTerms.map((item) => (
                         <div key={item.term} style={{ fontSize: 'var(--text-14)' }}>
-                          <dt style={{ fontWeight: 700, color: 'var(--navy)', display: 'inline' }}>{item.term}: </dt>
+                          <dt style={{ fontWeight: 700, color: 'var(--text)', display: 'inline' }}>{item.term}: </dt>
                           <dd style={{ margin: 0, display: 'inline', color: 'var(--text)' }}>{item.definition}</dd>
                         </div>
                       ))}

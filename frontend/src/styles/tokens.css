@@ -1,41 +1,68 @@
 :root {
-  /* Core Official Campus Palette */
-  --page: #F6F7FB;
-  --surface: #FFFFFF;
-  --surface-subtle: #F0F2F7;
-  --surface-muted: #E8ECF4;
-  --navy: #14213D;
-  --navy-hover: #1D2E54;
-  --navy-active: #0F192E;
-  --navy-ink-soft: #C8D1E3;
-  --text: #1F2937;
-  --text-soft: #4B5565;
-  --margin-red: #C23843;
-  --margin-red-hover: #A62C36;
-  --margin-red-soft: #FDF2F3;
-  --highlight: #FFE066;
-  --highlight-soft: #FFF8D6;
-  --success: #1F7A4D;
-  --success-soft: #ECF6F0;
-  --warning: #9A5B13;
-  --warning-soft: #FEF6E7;
-  --border: #D9DDE8;
-  --border-strong: #BAC2D4;
+  color-scheme: dark;
+
+  /* Reference-inspired Obsidian & Electric Indigo Palette */
+  --bg-black: #000000;
+  --surface-card: #090A14;
+  --surface-elevated: #0F1124;
+  --surface-glass: rgba(255, 255, 255, 0.1);
+  --surface-glass-hover: rgba(255, 255, 255, 0.16);
+  --accent-indigo: #4F46FF;
+  --accent-indigo-hover: #8B85FF;
+  --accent-indigo-active: #3F36E5;
+  --accent-indigo-soft: rgba(79, 70, 255, 0.16);
+  --accent-indigo-eyebrow: rgba(79, 70, 255, 0.9);
+
+  /* Semantic Aliases (consumed across shared UI & app pages) */
+  --page: #000000;
+  --surface: #090A14;
+  --surface-subtle: #0F1124;
+  --surface-muted: #161933;
+  --navy: #4F46FF;
+  --navy-hover: #8B85FF;
+  --navy-active: #3F36E5;
+  --navy-ink-soft: rgba(255, 255, 255, 0.72);
+  --text: #FFFFFF;
+  --text-soft: rgba(255, 255, 255, 0.72);
+  --text-muted: rgba(255, 255, 255, 0.56);
+  --margin-red: #FF5A6E;
+  --margin-red-hover: #FF7888;
+  --margin-red-soft: rgba(255, 90, 110, 0.14);
+  --highlight: #8B85FF;
+  --highlight-soft: rgba(139, 133, 255, 0.18);
+  --success: #34D399;
+  --success-soft: rgba(52, 211, 153, 0.14);
+  --warning: #FBBF24;
+  --warning-soft: rgba(251, 191, 36, 0.14);
+  --border: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(255, 255, 255, 0.24);
+  --border-glass: rgba(255, 255, 255, 0.18);
+
+  /* Gradients & Glows */
+  --gradient-hero:
+    radial-gradient(ellipse at 20% 20%, rgba(79, 70, 255, 0.22), transparent 60%),
+    radial-gradient(ellipse at 80% 60%, rgba(56, 48, 180, 0.18), transparent 55%),
+    linear-gradient(180deg, #020208, #000000);
+  --gradient-text: linear-gradient(120deg, #FFFFFF 0%, #8B85FF 60%, #4F46FF 100%);
 
   /* Typography */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-body: 'DM Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-sans: var(--font-body);
+  --font-serif: var(--font-display);
 
-  /* Type Scale (14, 16, 20, 24, 32, 40) */
+  /* Type Scale */
+  --text-12: 0.75rem;
   --text-14: 0.875rem;
   --text-16: 1rem;
   --text-20: 1.25rem;
   --text-24: 1.5rem;
   --text-32: 2rem;
   --text-40: 2.5rem;
+  --text-48: 3rem;
 
-  --leading-tight: 1.15;
-  --leading-snug: 1.35;
+  --leading-tight: 1.1;
+  --leading-snug: 1.3;
   --leading-normal: 1.55;
   --leading-reading: 1.7;
   --reading-width: 70ch;
@@ -53,23 +80,26 @@
   --space-16: 64px;
 
   /* Radii */
-  --radius-control: 6px;
-  --radius-card: 10px;
+  --radius-control: 12px;
+  --radius-card: 20px;
   --radius-pill: 9999px;
 
   /* Shadows */
-  --shadow-card: 0 1px 2px rgba(20, 33, 61, 0.04), 0 4px 12px rgba(20, 33, 61, 0.03);
-  --shadow-elevated: 0 10px 28px rgba(20, 33, 61, 0.1);
+  --shadow-card: 0 20px 60px -30px rgba(0, 0, 0, 0.9);
+  --shadow-elevated: 0 24px 64px -16px rgba(0, 0, 0, 0.85);
+  --shadow-glow: 0 8px 28px rgba(79, 70, 255, 0.5);
+  --shadow-glow-sm: 0 8px 24px rgba(79, 70, 255, 0.4);
+  --shadow-nav: 0 8px 32px rgba(0, 0, 0, 0.25);
 
   /* Focus */
-  --focus-ring: 0 0 0 3px rgba(20, 33, 61, 0.22);
-  --focus-ring-navy: 0 0 0 3px var(--highlight);
+  --focus-ring: 0 0 0 3px rgba(139, 133, 255, 0.45);
+  --focus-ring-navy: 0 0 0 3px rgba(139, 133, 255, 0.55);
 
   /* Motion */
   --duration-fast: 150ms;
   --duration-base: 240ms;
   --duration-slow: 360ms;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.4, 0, 0.2, 1);
 
   /* Layout */
   --sidebar-width: 248px;

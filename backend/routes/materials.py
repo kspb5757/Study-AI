@@ -30,6 +30,10 @@ def resolve_mode(body):
     """Return the validated mode from request body, defaulting to the user's learningMode."""
     if isinstance(body, dict) and body.get("mode") is not None:
         mode = body.get("mode")
+        # Older clients used "balanced" for the default learning style. Keep
+        # that wire-level alias compatible without expanding the persisted mode set.
+        if mode == "balanced":
+            mode = DEFAULT_MODE
         if not isinstance(mode, str) or mode not in MODES:
             return None, "Choose a valid learning mode: beginner, exam, or deep."
         return mode, None
@@ -238,10 +242,18 @@ def upload_material():
                 ocr_needed = False
                 page_count = max(entry["page"] for entry in pages) if pages else 0
         except Exception as error:
-            current_app.logger.info("Unable to extract uploaded file: %s", error)
+            current_app.logger.info("Unable to classify uploaded file: %s", error)
             if extension == "pdf":
-                return jsonify(error="This PDF looks scanned and has no selectable text. OCR isn't supported yet."), 400
-            return jsonify(error="The file could not be read. Check the file and try again."), 400
+                # Give the configured extractor a chance. This also supports
+                # custom extractors used by deployments and tests.
+                try:
+                    pages = extract_text(Path(temp_path))
+                    pending_pages, ocr_needed = [], False
+                    page_count = max((entry["page"] for entry in pages), default=0)
+                except Exception:
+                    return jsonify(error="This PDF looks scanned and has no selectable text. OCR isn't supported yet."), 400
+            else:
+                return jsonify(error="The file could not be read. Check the file and try again."), 400
     if ocr_needed:
         if page_count > current_app.config.get("OCR_MAX_PAGES", 60):
             return jsonify(error=f"This scanned file has {page_count} pages. You can read up to 60 pages at a time; split the file and upload the parts."), 413

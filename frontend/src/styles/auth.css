@@ -8,7 +8,8 @@
 }
 
 .oc-auth-topbar {
-  background: var(--surface);
+  background: rgba(5, 6, 14, 0.84);
+  backdrop-filter: blur(18px) saturate(1.4);
   border-bottom: 1px solid var(--border);
   padding: 0 var(--space-6);
   height: 68px;
@@ -24,7 +25,7 @@
 }
 
 .oc-auth-switch a {
-  color: var(--navy);
+  color: var(--accent-indigo-hover);
   font-weight: 600;
   margin-left: var(--space-1);
   text-underline-offset: 3px;
@@ -129,7 +130,7 @@
 
 .oc-float-input:focus {
   outline: none;
-  border-color: var(--navy);
+  border-color: var(--text);
   box-shadow: var(--focus-ring);
 }
 
@@ -154,7 +155,7 @@
   transform: translateY(0);
   font-size: 12px;
   font-weight: 600;
-  color: var(--navy);
+  color: var(--text);
 }
 
 .oc-password-toggle {
@@ -174,7 +175,7 @@
 }
 
 .oc-password-toggle:hover {
-  color: var(--navy);
+  color: var(--text);
   background: var(--surface-subtle);
 }
 
@@ -201,7 +202,7 @@
 }
 
 .oc-auth-terms a {
-  color: var(--navy);
+  color: var(--text);
   font-weight: 500;
   text-underline-offset: 3px;
 }
@@ -238,7 +239,7 @@
 }
 
 .oc-auth-footer a {
-  color: var(--navy);
+  color: var(--text);
   text-decoration: none;
   font-weight: 500;
 }
@@ -263,13 +264,13 @@
 }
 
 .oc-google-btn {
-  background: #FFFFFF !important;
-  color: #1F2937 !important;
-  border: 1px solid #D9DDE8 !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
   font-weight: 600;
 }
 
 .oc-google-btn:hover:not(:disabled) {
-  background: #F6F7FB !important;
-  border-color: #14213D !important;
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.4) !important;
 }
