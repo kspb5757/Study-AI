@@ -80,25 +80,90 @@ def material_context(material):
     return build_context(chunks, limit=12000)
 
 
+def _summarize_chunk_section(section_text, mode):
+    """Summarize one section of a long document, respecting Groq rate limits."""
+    for attempt in range(2):
+        try:
+            return call_groq_json(
+                "Summarize this document section accurately using ONLY the provided text. "
+                "Return JSON with sectionSummary (string), keyPoints (3 to 5 strings), topics (2 to 5 strings), "
+                "and importantTerms (array of {term, definition}).",
+                f"Mode: {mode.upper()}.\n\nSECTION TEXT:\n{section_text}",
+            )
+        except AIRateLimitError:
+            if attempt == 0:
+                time.sleep(2)
+            else:
+                raise
+
+
+def _split_chunks_into_sections(chunks, max_chars=10000, max_sections=6):
+    sections, current, current_len = [], [], 0
+    for text in chunks:
+        if current and current_len + len(text) > max_chars and len(sections) < max_sections - 1:
+            sections.append("\n\n".join(current))
+            current, current_len = [], 0
+        current.append(text)
+        current_len += len(text)
+    if current:
+        sections.append("\n\n".join(current))
+    return sections
+
+
 def create_summary(material, mode=DEFAULT_MODE):
     if not isinstance(mode, str) or mode not in MODES:
         mode = DEFAULT_MODE
-    context = material_context(material)
+    chunks = [chunk["text"] for chunk in get_chunks(material["id"])]
+    total_chars = sum(len(c) for c in chunks)
+
+    if total_chars > 12000 and len(chunks) > 1:
+        sections = _split_chunks_into_sections(chunks)
+        section_notes = [_summarize_chunk_section(sec, mode) for sec in sections]
+        context = "\n\n---\n\n".join(
+            f"Section {idx + 1}:\nSummary: {note.get('sectionSummary', '')}\n"
+            f"Key points: {note.get('keyPoints', [])}\nTopics: {note.get('topics', [])}\n"
+            f"Terms: {note.get('importantTerms', [])}"
+            for idx, note in enumerate(section_notes)
+        )[:12000]
+    else:
+        context = build_context(chunks, limit=12000)
+
+    is_short = total_chars < 1200
+    point_guidance = "4 to 8 strings (do not pad a short document)" if is_short else "8 to 12 strings"
+
     result = call_groq_json(
-        "You are a careful study assistant. Use ONLY the provided source text; do not add outside facts. "
-        "Return a JSON object with title, summary, keyPoints (5 to 8 strings), and topics (3 to 8 concise strings). "
+        "You are a careful study assistant. Use ONLY the provided source text; do not add outside facts or pad short texts. "
+        f"Return a JSON object with: title, summary (a fuller overview, about 1.5x normal detail), "
+        f"keyPoints ({point_guidance}), topics (3 to 8 concise strings), "
+        "topicExplanations (array of {topic, explanation} giving a short explanation for each topic), "
+        "and importantTerms (array of {term, definition} for key terms found in the text). "
         f"{mode_instructions(mode)} {summary_mode_instructions(mode)}",
         f"Learning mode: {mode.upper()}.\nStyle requirement: {summary_mode_instructions(mode)}\n\nCreate a study summary for these notes.\n\nSOURCE TEXT:\n{context}",
     )
-    points = [str(point).strip() for point in result.get("keyPoints", []) if str(point).strip()][:8]
+    points = [str(point).strip() for point in result.get("keyPoints", []) if str(point).strip()][:12]
     topics = list(dict.fromkeys(str(topic).strip() for topic in result.get("topics", []) if str(topic).strip()))[:8]
-    if len(points) < 5 or len(topics) < 3:
+    min_points = 3 if is_short else 5
+    if len(points) < min_points or len(topics) < 3:
         raise AIError("The AI service did not return enough summary details. Please try again.")
+
+    topic_explanations = [
+        {"topic": str(item.get("topic", "")).strip(), "explanation": str(item.get("explanation", "")).strip()}
+        for item in (result.get("topicExplanations") or [])
+        if isinstance(item, dict) and str(item.get("topic", "")).strip() and str(item.get("explanation", "")).strip()
+    ][:8]
+    important_terms = [
+        {"term": str(item.get("term", "")).strip(), "definition": str(item.get("definition", "")).strip()}
+        for item in (result.get("importantTerms") or [])
+        if isinstance(item, dict) and str(item.get("term", "")).strip() and str(item.get("definition", "")).strip()
+    ][:12]
+
     summary = {
         "title": str(result.get("title") or f"{material.get('title', 'Study notes')}, in brief").strip(),
         "summary": str(result.get("summary") or "").strip(),
         "keyPoints": points,
         "topics": topics[:8],
+        "topicExplanations": topic_explanations,
+        "importantTerms": important_terms,
         "mode": mode,
     }
     if not summary["summary"]:

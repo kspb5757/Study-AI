@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useAuth } from './AuthContext.jsx'
 import { useToast } from './ToastContext.jsx'
+import { Badge } from './components/ui/index.js'
 
 export const LEARNING_MODES = [
   { value: 'beginner', label: 'Beginner', description: 'Simple words, analogies & worked example' },
@@ -17,7 +18,7 @@ export const MODE_LABELS = {
 export function ModeBadge({ mode }) {
   if (!mode) return null
   const label = MODE_LABELS[mode] || MODE_LABELS.beginner
-  return <span className={`mode-badge is-${mode in MODE_LABELS ? mode : 'beginner'}`}>{label}</span>
+  return <Badge variant="highlight">{label}</Badge>
 }
 
 export function ModeSelector({ compact = false, onModeChange }) {
@@ -41,7 +42,7 @@ export function ModeSelector({ compact = false, onModeChange }) {
 
   return (
     <div
-      className={`mode-selector ${compact ? 'is-compact' : ''}`}
+      className={`oc-mode-selector ${compact ? 'is-compact' : ''}`}
       role="group"
       aria-label="Learning mode"
     >
@@ -51,7 +52,7 @@ export function ModeSelector({ compact = false, onModeChange }) {
           <button
             key={option.value}
             type="button"
-            className={`mode-segment ${isActive ? 'is-active' : ''}`}
+            className={`oc-mode-segment ${isActive ? 'is-active' : ''}`}
             aria-pressed={isActive}
             disabled={Boolean(saving)}
             onClick={() => selectMode(option.value)}

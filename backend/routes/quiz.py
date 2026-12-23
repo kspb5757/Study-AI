@@ -200,8 +200,18 @@ def generate_quiz():
 def list_attempts():
     attempts = get_db().query("attempts", userId=g.user_id)
     attempts.sort(key=lambda item: item.get("date", ""), reverse=True)
-    return jsonify([{"quizId": item.get("quizId"), "title": item.get("title"),
-                     "date": item.get("date"), "percent": item.get("percent", 0)} for item in attempts])
+    return jsonify([{
+        "id": item.get("id"),
+        "quizId": item.get("quizId"),
+        "title": item.get("title"),
+        "date": item.get("date"),
+        "percent": item.get("percent", 0),
+        "score": item.get("score"),
+        "total": item.get("total"),
+        "answers": item.get("answers"),
+        "results": item.get("results"),
+        "perTopic": item.get("perTopic"),
+    } for item in attempts])
 
 
 @quiz_bp.get("/<quiz_id>")
@@ -297,8 +307,20 @@ def submit_quiz(quiz_id):
         bucket["total"] += 1
         bucket["correct"] += int(result["correct"])
     response = {"score": score, "total": total, "percent": percent, "perTopic": topic_totals, "perType": per_type, "results": results}
-    get_db().add("attempts", {"userId": g.user_id, "quizId": quiz_id, "title": quiz.get("title"),
-                               "date": utc_now(), "percent": percent, "perTopic": topic_totals, "perType": per_type})
+    get_db().add("attempts", {
+        "userId": g.user_id,
+        "quizId": quiz_id,
+        "title": quiz.get("title"),
+        "materialIds": quiz.get("materialIds") or [],
+        "date": utc_now(),
+        "score": score,
+        "total": total,
+        "percent": percent,
+        "perTopic": topic_totals,
+        "perType": per_type,
+        "answers": answers,
+        "results": results,
+    })
     remediation_id = quiz.get("remediationId")
     if remediation_id:
         remediation = get_db().get("remediations", remediation_id)

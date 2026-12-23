@@ -1,0 +1,78 @@
+:root {
+  /* Core Official Campus Palette */
+  --page: #F6F7FB;
+  --surface: #FFFFFF;
+  --surface-subtle: #F0F2F7;
+  --surface-muted: #E8ECF4;
+  --navy: #14213D;
+  --navy-hover: #1D2E54;
+  --navy-active: #0F192E;
+  --navy-ink-soft: #C8D1E3;
+  --text: #1F2937;
+  --text-soft: #4B5565;
+  --margin-red: #C23843;
+  --margin-red-hover: #A62C36;
+  --margin-red-soft: #FDF2F3;
+  --highlight: #FFE066;
+  --highlight-soft: #FFF8D6;
+  --success: #1F7A4D;
+  --success-soft: #ECF6F0;
+  --warning: #9A5B13;
+  --warning-soft: #FEF6E7;
+  --border: #D9DDE8;
+  --border-strong: #BAC2D4;
+
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+
+  /* Type Scale (14, 16, 20, 24, 32, 40) */
+  --text-14: 0.875rem;
+  --text-16: 1rem;
+  --text-20: 1.25rem;
+  --text-24: 1.5rem;
+  --text-32: 2rem;
+  --text-40: 2.5rem;
+
+  --leading-tight: 1.15;
+  --leading-snug: 1.35;
+  --leading-normal: 1.55;
+  --leading-reading: 1.7;
+  --reading-width: 70ch;
+
+  /* Spacing */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  /* Radii */
+  --radius-control: 6px;
+  --radius-card: 10px;
+  --radius-pill: 9999px;
+
+  /* Shadows */
+  --shadow-card: 0 1px 2px rgba(20, 33, 61, 0.04), 0 4px 12px rgba(20, 33, 61, 0.03);
+  --shadow-elevated: 0 10px 28px rgba(20, 33, 61, 0.1);
+
+  /* Focus */
+  --focus-ring: 0 0 0 3px rgba(20, 33, 61, 0.22);
+  --focus-ring-navy: 0 0 0 3px var(--highlight);
+
+  /* Motion */
+  --duration-fast: 150ms;
+  --duration-base: 240ms;
+  --duration-slow: 360ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Layout */
+  --sidebar-width: 248px;
+  --header-height: 64px;
+  --content-max: 1120px;
+}

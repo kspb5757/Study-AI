@@ -1,41 +1,199 @@
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
+import { BookOpen, Check, Trash2, Upload } from 'lucide-react'
 import { useToast } from './ToastContext.jsx'
+import {
+  Badge,
+  Breadcrumbs,
+  Button,
+  Card,
+  CardHeader,
+  Checkbox,
+  ConfirmDialog,
+  EmptyState,
+  ErrorBanner,
+  Field,
+  Input,
+  Logo,
+  PageHeader,
+  Select,
+  Skeleton,
+  SuccessBanner,
+  Table,
+  Tabs,
+} from './components/ui/index.js'
 
 const palette = [
-  ['Paper', '#F6F7FB', 'var(--paper)'], ['Ink', '#14213D', 'var(--ink)'],
-  ['Pencil', '#5B6478', 'var(--pencil)'], ['Highlighter', '#FFE066', 'var(--highlight)'],
-  ['Margin red', '#D64550', 'var(--margin-red)'], ['Pass green', '#2F855A', 'var(--pass-green)'],
-  ['Rule', '#D9DDE8', 'var(--rule)'],
+  ['Page', '#F6F7FB', 'var(--page)'],
+  ['Surface', '#FFFFFF', 'var(--surface)'],
+  ['Navy', '#14213D', 'var(--navy)'],
+  ['Text', '#1F2937', 'var(--text)'],
+  ['Text soft', '#4B5565', 'var(--text-soft)'],
+  ['Margin red', '#C23843', 'var(--margin-red)'],
+  ['Highlight', '#FFE066', 'var(--highlight)'],
+  ['Success', '#1F7A4D', 'var(--success)'],
+  ['Border', '#D9DDE8', 'var(--border)'],
 ]
 
 export default function DesignSystemPage() {
   const showToast = useToast()
   const [tab, setTab] = useState('Materials')
-  const [flipped, setFlipped] = useState(false)
   const [retryCount, setRetryCount] = useState(0)
 
   if (!import.meta.env.DEV) return <Navigate to="/login" replace />
 
-  return <main className="ui-page">
-    <header className="ui-header"><div><p className="eyebrow"><span className="eyebrow-rule" />StudyAI</p><h1>Design system</h1><p>Shared colors, type, and components for a calmer study workspace.</p></div><span className="ui-version">Notebook foundations</span></header>
+  return (
+    <main style={{ maxWidth: 1080, margin: '0 auto', padding: '40px 24px 80px' }}>
+      <PageHeader
+        eyebrow="Official Campus"
+        title="StudyAI Design System"
+        description="Tokens, typography, brand marks, and accessible UI primitives for a calm university study portal."
+        breadcrumbs={[{ label: 'Campus', to: '/' }, { label: 'Design System' }]}
+        meta={<Badge variant="navy">Light Theme</Badge>}
+      />
 
-    <section className="ui-section"><div className="ui-section-head"><h2>Color palette</h2><p>Paper, ink, and study marks</p></div><div className="ui-swatch-list">{palette.map(([name, hex, token]) => <div className="ui-swatch" key={name}><div className="ui-swatch-color" style={{ backgroundColor: token }} /><div className="ui-swatch-copy"><strong>{name}</strong><code>{hex}</code></div></div>)}</div></section>
+      <div style={{ display: 'grid', gap: 'var(--space-8)' }}>
+        <Card>
+          <CardHeader title="Brand & Logo" subtitle="Tilted notebook mark on light and navy surfaces" />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'center' }}>
+            <div style={{ padding: 20, background: 'var(--page)', borderRadius: 'var(--radius-control)', border: '1px solid var(--border)' }}>
+              <Logo variant="light" size="lg" />
+            </div>
+            <div style={{ padding: 20, background: 'var(--navy)', borderRadius: 'var(--radius-control)' }}>
+              <Logo variant="navy" size="lg" />
+            </div>
+            <div style={{ padding: 16, background: 'var(--surface)', borderRadius: 'var(--radius-control)', border: '1px solid var(--border)' }}>
+              <Logo variant="light" size="md" animate />
+            </div>
+          </div>
+        </Card>
 
-    <section className="ui-section"><div className="ui-section-head"><h2>Type scale</h2><p>Bricolage Grotesque and Source Serif 4</p></div><div className="ui-type-grid">
-      <div className="ui-type-sample"><code>Heading 1 · clamp(2rem, 4vw, 2.9rem) · 800</code><div style={{ fontSize: 'clamp(2rem, 4vw, 2.9rem)', fontWeight: 800, letterSpacing: '-.04em', lineHeight: 1.08 }}>A clearer way to learn</div></div>
-      <div className="ui-type-sample"><code>Heading 2 · 1.45rem</code><h2>Turn notes into knowledge</h2></div>
-      <div className="ui-type-sample"><code>Body · 16px · Bricolage Grotesque</code><p style={{ margin: 0, fontSize: 'var(--text-body)', lineHeight: 1.5 }}>Small study sessions add up. Keep the next step clear and manageable.</p></div>
-      <div className="ui-type-sample"><code>Study text · 1.12rem / 1.6 · max 70ch</code><p className="study-sample">Photosynthesis turns light energy into chemical energy that a plant can store and use.</p></div>
-    </div></section>
+        <Card>
+          <CardHeader title="Color Palette" subtitle="Derived from the StudyAI notebook mark" />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 16 }}>
+            {palette.map(([name, hex, token]) => (
+              <div key={name} style={{ border: '1px solid var(--border)', borderRadius: 'var(--radius-control)', overflow: 'hidden', background: 'var(--surface)' }}>
+                <div style={{ height: 56, backgroundColor: token, borderBottom: '1px solid var(--border)' }} />
+                <div style={{ padding: '10px 12px' }}>
+                  <strong style={{ display: 'block', fontSize: 'var(--text-14)', color: 'var(--navy)' }}>{name}</strong>
+                  <code style={{ fontSize: 12, color: 'var(--text-soft)' }}>{hex}</code>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
 
-    <section id="controls" className="ui-section"><div className="ui-section-head"><h2>Controls</h2><p>Clear labels, thin borders, visible focus</p></div><div className="ui-control-row"><button className="ui-button ui-button-primary">Upload notes</button><button className="ui-button">Cancel</button><button className="ui-button ui-button-danger">Delete material</button><button className="ui-button ui-button-text">View details</button></div><div className="ui-field-row" style={{ marginTop: 19 }}><label className="ui-field">Material title<input type="text" defaultValue="Photosynthesis" /></label><label className="ui-field">Study set<select defaultValue="biology"><option value="biology">Biology notes</option><option value="systems">Operating systems</option></select></label></div><label className="ui-checkbox" style={{ marginTop: 17 }}><input type="checkbox" defaultChecked /> Include short-answer questions</label></section>
+        <Card>
+          <CardHeader title="Typography" subtitle="Source Serif 4 for headings, Inter for interface and body (14, 16, 20, 24, 32, 40)" />
+          <div style={{ display: 'grid', gap: 16 }}>
+            <div><code style={{ fontSize: 12, color: 'var(--text-soft)' }}>40px · Source Serif 4</code><div style={{ fontFamily: 'var(--font-serif)', fontSize: 'var(--text-40)', fontWeight: 700, color: 'var(--navy)', lineHeight: 1.15 }}>Your notes, ready for exam day.</div></div>
+            <div><code style={{ fontSize: 12, color: 'var(--text-soft)' }}>32px · Source Serif 4</code><h1>Material Summary &amp; Review</h1></div>
+            <div><code style={{ fontSize: 12, color: 'var(--text-soft)' }}>24px · Source Serif 4</code><h2>Key Concepts &amp; Definitions</h2></div>
+            <div><code style={{ fontSize: 12, color: 'var(--text-soft)' }}>20px · Source Serif 4</code><h3>Chapter 4: Photosynthesis</h3></div>
+            <div><code style={{ fontSize: 12, color: 'var(--text-soft)' }}>16px · Inter Body (70ch reading width)</code><p className="oc-reading-prose">Plants convert light energy into chemical energy. <mark className="oc-highlight">The light reactions capture energy in ATP and NADPH</mark> before the Calvin cycle builds sugars.</p></div>
+            <div><code style={{ fontSize: 12, color: 'var(--text-soft)' }}>14px · Inter UI</code><p style={{ fontSize: 'var(--text-14)', color: 'var(--text-soft)' }}>Updated Dec 23, 2026 · 12 pages indexed</p></div>
+          </div>
+        </Card>
 
-    <section className="ui-section"><div className="ui-section-head"><h2>Navigation and tables</h2><p>Tabs and ruled rows</p></div><div className="ui-tabs" role="tablist" aria-label="Design system example tabs">{['Materials', 'Flashcards', 'Quiz'].map((item) => <button className="ui-tab" role="tab" aria-selected={tab === item} key={item} onClick={() => setTab(item)}>{item}</button>)}</div><div className="ui-table-wrap"><table className="ui-table"><thead><tr><th>Material</th><th>Added</th><th>Study tools</th></tr></thead><tbody><tr><td className="ui-study-cell">{tab === 'Materials' ? 'Photosynthesis' : tab === 'Flashcards' ? 'Cell structure' : 'Operating systems'}</td><td>Dec 14, 2026</td><td>Summary · Flashcards</td></tr><tr><td className="ui-study-cell">Operating Systems</td><td>Dec 12, 2026</td><td>Summary · Flashcards</td></tr></tbody></table></div></section>
+        <Card>
+          <CardHeader title="Controls & Form Fields" subtitle="6px radius, solid campus buttons, clear focus rings" />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 20 }}>
+            <Button variant="primary"><Upload size={16} aria-hidden="true" /> Upload notes</Button>
+            <Button variant="secondary">Cancel</Button>
+            <Button variant="text">View details</Button>
+            <Button variant="danger"><Trash2 size={16} aria-hidden="true" /> Delete</Button>
+            <Button variant="primary" loading>Saving…</Button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
+            <Field label="Material title" hint="Shown in your library">
+              {(props) => <Input {...props} defaultValue="Biology — Chapter 4" />}
+            </Field>
+            <Field label="Study set">
+              {(props) => (
+                <Select {...props} defaultValue="bio">
+                  <option value="bio">Biology 101</option>
+                  <option value="os">Operating Systems</option>
+                </Select>
+              )}
+            </Field>
+            <Field label="With validation error" error="Please enter at least 2 characters.">
+              {(props) => <Input {...props} defaultValue="A" />}
+            </Field>
+          </div>
+          <div style={{ marginTop: 12 }}>
+            <Checkbox label="Include short-answer questions" defaultChecked />
+          </div>
+        </Card>
 
-    <section className="ui-section"><div className="ui-section-head"><h2>Feedback states</h2><p>Keep status and recovery close to the work</p></div><div className="ui-confirm"><p>Delete “Photosynthesis” from your materials?</p><button className="ui-button ui-button-danger">Delete</button><button className="ui-button">Keep material</button></div><div className="ui-control-row" style={{ marginTop: 14 }}><div className="ui-toast" role="status">Your notes are ready to study.<button aria-label="Close toast">×</button></div><button className="ui-button" onClick={() => showToast('Your notes are ready to study.')}>Show toast</button></div><div className="ui-control-row" style={{ marginTop: 14, alignItems: 'stretch' }}><div className="ui-skeleton" aria-label="Skeleton loader"><span /><span /><span /></div><div className="ui-empty"><h3>No study sets yet</h3><p>Upload your first notes to start a study set.</p><a href="#controls">Upload notes</a></div><div className="ui-error" role="alert"><h3>Could not load this page</h3><p>{retryCount ? `Retry requested ${retryCount} ${retryCount === 1 ? 'time' : 'times'}.` : 'Check your connection and try again.'}</p><button className="ui-button" onClick={() => setRetryCount((count) => count + 1)}>Try again</button></div></div></section>
+        <Card>
+          <CardHeader title="Badges, Tabs & Tables" subtitle="Structured campus lists with generous row spacing" />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}>
+            <Badge>Default</Badge>
+            <Badge variant="navy">Exam mode</Badge>
+            <Badge variant="success"><Check size={13} aria-hidden="true" /> Completed</Badge>
+            <Badge variant="warning">Needs practice</Badge>
+            <Badge variant="danger">Failed</Badge>
+            <Badge variant="highlight">Key concept</Badge>
+          </div>
+          <div style={{ marginBottom: 16 }}>
+            <Tabs items={['Materials', 'Flashcards', 'Quiz']} active={tab} onChange={setTab} />
+          </div>
+          <Table>
+            <thead>
+              <tr>
+                <th scope="col">Material</th>
+                <th scope="col">Added</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>{tab === 'Materials' ? 'Photosynthesis' : tab === 'Flashcards' ? 'Cell Structure' : 'Operating Systems'}</strong></td>
+                <td>Dec 23, 2026</td>
+                <td><Badge variant="success">Ready</Badge></td>
+              </tr>
+              <tr>
+                <td><strong>Thermodynamics Lecture 2</strong></td>
+                <td>Dec 20, 2026</td>
+                <td><Badge variant="warning">Processing</Badge></td>
+              </tr>
+            </tbody>
+          </Table>
+        </Card>
 
-    <section className="ui-section"><div className="ui-section-head"><h2>Study surfaces</h2><p>Ruled paper, marker highlights, index cards</p></div><div className="ui-reading-panel"><p>Plants use light energy to build sugars. <mark className="ui-key-point">The light reactions capture energy in ATP and NADPH.</mark></p><p>Read the source again whenever a detail feels uncertain.</p></div><div className="ui-study-showcase"><button type="button" className="ui-index-card" aria-label="Flip example flashcard" onClick={() => setFlipped((value) => !value)}><small>{flipped ? 'Answer' : 'Question'} · click to flip</small><p>{flipped ? 'The Calvin cycle uses carbon dioxide, ATP, and NADPH to build sugars.' : 'What does the Calvin cycle use to build sugars?'}</p></button><div className="ui-metrics"><div><span className="ui-metric-label">Quiz score</span><div className="ui-score">84<span>%</span></div></div><div><span className="ui-metric-label">Topic accuracy</span><div className="ui-topic-list"><div className="ui-topic"><span>Light reactions</span><div className="ui-topic-track"><div className="ui-topic-fill" style={{ width: '78%' }} /></div><span>78%</span></div><div className="ui-topic is-weak"><span>Calvin cycle</span><div className="ui-topic-track"><div className="ui-topic-fill" style={{ width: '52%' }} /></div><span>52%</span></div></div></div></div></div></section>
-    <footer className="ui-demo-footer"><span className="ui-caption">One border radius · 2px. No gradients. No soft shadows.</span></footer>
-  </main>
+        <Card variant="notebook">
+          <CardHeader title="Notebook Reading Card" subtitle="Thin red margin line and yellow highlighter reserved for study content" />
+          <p className="oc-reading-prose">
+            <mark className="oc-highlight">Active recall strengthens memory retrieval</mark> more effectively than passive re-reading. Use flashcards and short quizzes to surface weak topics early.
+          </p>
+        </Card>
+
+        <Card>
+          <CardHeader title="Feedback States" subtitle="Skeleton shimmer, empty state, error recovery, confirmation, and toast" />
+          <div style={{ display: 'grid', gap: 16 }}>
+            <Skeleton lines={3} />
+            <SuccessBanner message="Your notes were processed and are ready to study." action={<Button size="sm" variant="text" onClick={() => showToast('Toast notification triggered.')}>Show toast</Button>} />
+            <ErrorBanner
+              title="Could not reach the server"
+              message={retryCount ? `Retry requested ${retryCount} time(s).` : 'Check your connection and try again.'}
+              onRetry={() => setRetryCount((c) => c + 1)}
+            />
+            <ConfirmDialog
+              title="Delete “Photosynthesis”?"
+              description="This permanently removes the material and its generated study tools."
+            >
+              <Button variant="secondary" size="sm">Keep material</Button>
+              <Button variant="danger" size="sm">Delete</Button>
+            </ConfirmDialog>
+            <EmptyState
+              icon={BookOpen}
+              title="No study materials yet"
+              description="Upload your first PDF, DOCX, or TXT notes to generate summaries, flashcards, and quizzes."
+              action={<Button variant="primary">Upload notes</Button>}
+            />
+          </div>
+        </Card>
+      </div>
+    </main>
+  )
 }

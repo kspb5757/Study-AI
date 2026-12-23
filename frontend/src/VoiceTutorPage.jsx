@@ -1,9 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { AlertTriangle, BookOpen, Loader2, Mic, MicOff, RotateCcw, Send, Square, Volume2 } from 'lucide-react'
 import { askTutor, deleteTutorConversation, getMaterials } from './api.js'
 import { useAuth } from './AuthContext.jsx'
 import { ModeBadge } from './ModeSelector.jsx'
 import { useToast } from './ToastContext.jsx'
+import {
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  EmptyState,
+  ErrorBanner,
+  Field,
+  PageHeader,
+  Select,
+  Skeleton,
+  SoundWave,
+} from './components/ui/index.js'
 import './tutor.css'
 import './voice.css'
 
@@ -275,137 +289,176 @@ export function VoiceTutorPage() {
     setPageKind(String(selected?.filename || '').toLowerCase().endsWith('.pdf') ? 'page' : 'section')
   }
 
-  if (loadingMaterials) {
-    return (
-      <div className="study-page ruled-page voice-page">
-        <p className="eyebrow"><span className="eyebrow-rule" />Voice tutor</p>
-        <div className="ui-skeleton study-skeleton" role="status"><span /><span /><span /></div>
-      </div>
-    )
-  }
+  if (loadingMaterials) return <div className="oc-voice-page"><Skeleton lines={4} /></div>
 
   if (!materials.length) {
     return (
-      <div className="study-page ruled-page voice-page">
-        <header className="study-page-heading">
-          <div>
-            <p className="eyebrow"><span className="eyebrow-rule" />Voice tutor</p>
-            <h1>Voice tutor</h1>
-            <p className="study-lede">Speak questions against your uploaded notes using your browser’s built-in speech tools.</p>
-          </div>
-        </header>
-        <div className="ui-empty empty-note">
-          <h3>No materials uploaded yet.</h3>
-          <p>Upload a PDF, DOCX, or TXT file first to talk with your notes.</p>
-          <Link className="ui-button ui-button-text text-button" to="/app/materials">Go to materials</Link>
-        </div>
+      <div className="oc-voice-page">
+        <PageHeader
+          eyebrow="Voice tutor"
+          title="Voice tutor"
+          description="Speak questions against your uploaded notes using your browser’s built-in speech tools."
+        />
+        <EmptyState
+          icon={Mic}
+          title="No materials uploaded yet."
+          description="Upload a PDF, DOCX, or TXT file first to talk with your notes."
+          action={<Link className="oc-btn oc-btn--primary" to="/app/materials">Go to materials</Link>}
+        />
       </div>
     )
   }
 
+  const stateKey = !recognitionSupported
+    ? 'unsupported'
+    : listening
+      ? 'listening'
+      : asking
+        ? 'thinking'
+        : speaking
+          ? 'speaking'
+          : 'idle'
+
+  const stateMeta = {
+    idle: { label: 'Ready', badge: 'neutral', desc: 'Press Push to talk or type a question below.', Icon: Mic },
+    listening: { label: 'Listening…', badge: 'danger', desc: 'Speak clearly into your microphone.', Icon: Mic },
+    thinking: { label: 'Thinking…', badge: 'warning', desc: 'Searching your uploaded material…', Icon: Loader2 },
+    speaking: { label: 'Speaking…', badge: 'navy', desc: 'Reading answer aloud.', Icon: Volume2 },
+    unsupported: { label: 'Typed mode', badge: 'warning', desc: 'Speech recognition unavailable; type below to hear answers aloud.', Icon: MicOff },
+  }[stateKey]
+
+  const StateIcon = stateMeta.Icon
+
   return (
-    <div className="study-page ruled-page voice-page">
-      <header className="study-page-heading">
-        <div>
-          <p className="eyebrow"><span className="eyebrow-rule" />Web Speech API · Live transcript</p>
-          <h1>Voice tutor</h1>
-          <p className="study-lede">Push to talk, hear concise answers read aloud, and follow along with the full transcript.</p>
-        </div>
-      </header>
+    <div className="oc-voice-page">
+      <PageHeader
+        eyebrow="Web Speech API · Live transcript"
+        title="Voice tutor"
+        description="Push to talk, hear concise answers read aloud, and follow along with the full transcript."
+      />
 
       {!recognitionSupported && (
-        <div className="voice-notice" role="status">
-          <strong>Speech recognition is not available in this browser</strong> (for example Firefox). You can still type your questions below and StudyAI will read every answer aloud using speech synthesis.
+        <div className="oc-voice-notice" role="status">
+          <AlertTriangle size={18} style={{ color: 'var(--warning)', flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+          <div>
+            <strong>Speech recognition is not available in this browser</strong> (for example Firefox). You can still type your questions below and StudyAI will read every answer aloud using speech synthesis.
+          </div>
         </div>
       )}
 
-      <div className="voice-controls">
-        <label className="ui-field">
-          Material
-          <select value={materialId} onChange={(e) => handleMaterialChange(e.target.value)} disabled={asking || listening}>
-            {materials.map((item) => (
-              <option key={item.id} value={item.id}>{item.title} ({item.filename})</option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <Card>
+        <div style={{ display: 'grid', gap: 20 }}>
+          <Field label="Material">
+            {(props) => (
+              <Select
+                {...props}
+                value={materialId}
+                onChange={(e) => handleMaterialChange(e.target.value)}
+                disabled={asking || listening}
+              >
+                {materials.map((item) => (
+                  <option key={item.id} value={item.id}>{item.title} ({item.filename})</option>
+                ))}
+              </Select>
+            )}
+          </Field>
 
-      <div className="voice-toolbar">
-        <button
-          type="button"
-          className={`ui-button ui-button-primary voice-mic-button ${listening ? 'is-listening' : ''}`}
-          disabled={asking || !recognitionSupported}
-          onClick={startListening}
-        >
-          {listening ? 'Stop listening' : 'Push to talk'}
-        </button>
+          <div className="oc-voice-stage" role="status" aria-live="polite">
+            <div className="oc-voice-indicator">
+              <div className={`oc-voice-orb is-${stateKey}`}>
+                <StateIcon size={24} className={stateKey === 'thinking' ? 'oc-btn-spinner' : ''} aria-hidden="true" />
+              </div>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                  <Badge variant={stateMeta.badge}>{stateMeta.label}</Badge>
+                  {(listening || speaking) && <SoundWave active />}
+                </div>
+                <p style={{ fontSize: 'var(--text-14)', color: 'var(--text-soft)' }}>{stateMeta.desc}</p>
+              </div>
+            </div>
 
-        <button type="button" className="ui-button" onClick={stopSpeaking} disabled={!speaking && !handsFree}>
-          Stop speaking
-        </button>
+            <div className="oc-voice-controls">
+              <Button
+                variant={listening ? 'danger' : 'primary'}
+                disabled={asking || !recognitionSupported}
+                onClick={startListening}
+              >
+                {listening ? <><Square size={15} aria-hidden="true" /> Stop listening</> : <><Mic size={16} aria-hidden="true" /> Push to talk</>}
+              </Button>
+              <Button variant="secondary" onClick={stopSpeaking} disabled={!speaking && !handsFree}>
+                Stop speaking
+              </Button>
+              {turns.length > 0 && (
+                <Button variant="text" onClick={clearConversation} disabled={asking}>
+                  <RotateCcw size={15} aria-hidden="true" />
+                  New conversation
+                </Button>
+              )}
+            </div>
+          </div>
 
-        <label className="ui-checkbox">
-          <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} disabled={!recognitionSupported} />
-          <span>Hands-free (listen again after speaking)</span>
-        </label>
-
-        {turns.length > 0 && (
-          <button type="button" className="ui-button" onClick={clearConversation} disabled={asking}>
-            New conversation
-          </button>
-        )}
-      </div>
-
-      <div className="voice-status" role="status" aria-live="polite">
-        <span>Status: <strong>{listening ? 'Listening…' : asking ? 'Thinking…' : speaking ? 'Speaking…' : 'Ready'}</strong></span>
-        <span>Audio note: Chrome and Edge may send speech audio to their servers. StudyAI stores only text.</span>
-      </div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, paddingTop: 12, borderTop: '1px solid var(--border)' }}>
+            <Checkbox
+              label="Hands-free (listen again after speaking)"
+              checked={handsFree}
+              onChange={(e) => setHandsFree(e.target.checked)}
+              disabled={!recognitionSupported}
+            />
+            <span style={{ fontSize: 13, color: 'var(--text-soft)' }}>
+              Audio note: Chrome and Edge may send speech audio to their servers. StudyAI stores only text.
+            </span>
+          </div>
+        </div>
+      </Card>
 
       {interimText && (
-        <div className="voice-live-interim" aria-live="polite">
+        <div className="oc-voice-interim" aria-live="polite">
           Hearing: “{interimText}”
         </div>
       )}
 
-      {error && <div className="study-error" role="alert"><span>{error}</span></div>}
+      {error && <ErrorBanner message={error} />}
 
-      <section className="voice-transcript" aria-label="Live conversation transcript" aria-live="polite">
+      <section className="oc-chat-stream" aria-label="Live conversation transcript" aria-live="polite">
         {turns.length === 0 && !asking && (
-          <p className="tutor-empty">
-            Press “Push to talk” or type below. Follow-ups like “Give me an example” remember the conversation.
-          </p>
+          <Card>
+            <p style={{ color: 'var(--text-soft)' }}>
+              Press “Push to talk” or type below. Follow-ups like “Give me an example” remember the conversation.
+            </p>
+          </Card>
         )}
 
         {turns.map((turn) => (
-          <div className="voice-turn" key={turn.id}>
-            <div className="voice-bubble is-user"><p>{turn.question}</p></div>
-            <article className={`voice-bubble is-assistant ${turn.grounded ? '' : 'is-ungrounded'}`}>
-              <div className="voice-bubble-head">
+          <div className="oc-chat-turn" key={turn.id}>
+            <div className="oc-msg-user"><p>{turn.question}</p></div>
+            <Card as="article" variant={turn.grounded ? 'notebook' : 'default'} className={`oc-msg-assistant ${turn.grounded ? '' : 'is-ungrounded'}`}>
+              <div className="oc-msg-head">
                 <span>Voice tutor</span>
                 <ModeBadge mode={turn.mode} />
               </div>
               {!turn.grounded && (
-                <div className="tutor-not-found" role="status">
+                <div className="oc-ungrounded-bar" role="status">
                   <strong>Not found in your document</strong>
                 </div>
               )}
-              <p>{turn.spokenText}</p>
+              <p className="oc-reading-prose">{turn.spokenText}</p>
               {turn.citations.length > 0 && (
-                <div className="tutor-citations">
+                <div className="oc-citations-row">
                   {turn.citations.map((c) => (
-                    <span className="tutor-citation-chip" key={`${turn.id}-${c.page}`}>
+                    <span className="oc-citation-chip" key={`${turn.id}-${c.page}`}>
+                      <BookOpen size={13} aria-hidden="true" />
                       {citationLabel(c.page, turn.pageKind || pageKind)}
                     </span>
                   ))}
                 </div>
               )}
-            </article>
+            </Card>
           </div>
         ))}
       </section>
 
       <form
-        className="voice-typed-form"
+        className="oc-chat-composer"
         onSubmit={(event) => {
           event.preventDefault()
           askVoiceTutor(typedQuestion)
@@ -420,9 +473,10 @@ export function VoiceTutorPage() {
           placeholder="Type a question or follow-up (e.g. Give me an example)…"
           onChange={(e) => setTypedQuestion(e.target.value)}
         />
-        <button type="submit" className="ui-button ui-button-primary" disabled={asking || !typedQuestion.trim()}>
+        <Button type="submit" variant="primary" disabled={asking || !typedQuestion.trim()}>
+          <Send size={15} aria-hidden="true" />
           {asking ? 'Asking…' : 'Ask & speak'}
-        </button>
+        </Button>
       </form>
     </div>
   )

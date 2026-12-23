@@ -34,14 +34,35 @@ def remediate():
     for attempt in matching:
         for question in (get_db().get("quizzes", attempt.get("quizId")) or {}).get("questions", []):
             if question.get("topic") == topic: earlier.append(question.get("question", ""))
-    prior = [r for r in get_db().query("remediations", userId=g.user_id) if r.get("topic") == topic]
+    prior = [r for r in get_db().query("remediations", userId=g.user_id) if r.get("topic") == topic and r.get("materialId") == material["id"]]
+    if prior and body.get("force") is not True:
+        prior.sort(key=lambda item: item.get("createdAt", ""), reverse=True)
+        latest_saved = prior[0]
+        saved_quiz = get_db().get("quizzes", latest_saved.get("quizId"))
+        return jsonify({
+            "id": latest_saved["id"],
+            "quiz": {"quizId": latest_saved.get("quizId"), "title": (saved_quiz or {}).get("title", f"{topic} remediation"), "questions": (saved_quiz or {}).get("questions", [])},
+            "explanation": latest_saved.get("explanation"),
+            "baselinePercent": latest_saved.get("baselinePercent", baseline),
+            "attempt": latest_saved.get("attempt", len(prior)),
+            "reused": True,
+        }), 200
     chunks = retrieve(get_chunks(material["id"]), topic, top_k=6)
     context = "\n\n".join(f"[Page {chunk.get('page', '?')}] {chunk.get('text', '')}" for chunk in chunks)
     simplicity = " Use an even simpler explanation than before and a new analogy." if len(prior) >= 1 else ""
     quiz = None
     try:
-        raw = call_groq_json("Use ONLY the supplied chunks. Return simplifiedExplanation, example, commonMistakes (array), citing page numbers.", f"Mode: {mode}. {mode_instructions(mode)}{simplicity}\nTopic: {topic}\nSOURCE:\n{context}")
-        explanation = {"simplifiedExplanation": str(raw.get("simplifiedExplanation", "")), "example": str(raw.get("example", "")), "commonMistakes": [str(x) for x in raw.get("commonMistakes", [])], "citations": [{"page": c.get("page")} for c in chunks]}
+        raw = call_groq_json(
+            "Use ONLY the supplied chunks. Return simplifiedExplanation, keyPoints (3 to 6 concise strings), example, commonMistakes (array), citing page numbers.",
+            f"Mode: {mode}. {mode_instructions(mode)}{simplicity}\nTopic: {topic}\nSOURCE:\n{context}",
+        )
+        explanation = {
+            "simplifiedExplanation": str(raw.get("simplifiedExplanation", "")),
+            "keyPoints": [str(x) for x in (raw.get("keyPoints") or []) if str(x).strip()],
+            "example": str(raw.get("example", "")),
+            "commonMistakes": [str(x) for x in raw.get("commonMistakes", [])],
+            "citations": [{"page": c.get("page")} for c in chunks],
+        }
         quiz = create_quiz_from_context([material["id"]], context, [topic], count=5, mode=mode, title_fallback=f"{topic} remediation", excluded_questions=earlier, forced_topic=topic)
     except Exception as exc:
         if quiz: get_db().delete("quizzes", quiz["quizId"])

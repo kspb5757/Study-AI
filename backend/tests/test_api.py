@@ -737,3 +737,128 @@ def test_quiz_generate_applies_learning_mode_instructions_and_defaults_to_user_m
 
     bad = client.post("/api/quiz/generate", headers=headers, json={"materialId": material_id, "count": 1, "mode": "wrong"})
     assert bad.status_code == 400
+
+
+def test_two_students_isolation_and_new_features(client, app, monkeypatch):
+    student_a = register_user(client, email="student_a@example.com")
+    student_b = register_user(client, email="student_b@example.com")
+    headers_a = auth_header(student_a["token"])
+    headers_b = auth_header(student_b["token"])
+
+    # Student A creates a material with chunks
+    mat_a_id = app.extensions["studyai_db"].add("materials", {
+        "userId": student_a["user"]["id"],
+        "title": "Cellular Respiration",
+        "subject": "Biology",
+        "filename": "resp.txt",
+        "status": "completed",
+        "topics": [],
+    })
+    app.extensions["studyai_db"].add("chunks", {
+        "userId": student_a["user"]["id"],
+        "materialId": mat_a_id,
+        "page": 2,
+        "index": 0,
+        "text": "Glycolysis breaks down glucose into pyruvate in the cytoplasm. " * 25,
+    })
+
+    def fake_summary_groq(_system, _prompt):
+        return {
+            "title": "Cellular Respiration",
+            "summary": "Cells convert glucose into ATP through glycolysis and oxidative phosphorylation.",
+            "keyPoints": [f"Point {i}" for i in range(1, 10)],
+            "topics": ["Glycolysis", "Krebs Cycle", "Electron Transport"],
+            "topicExplanations": [{"topic": "Glycolysis", "explanation": "Splits glucose into pyruvate."}],
+            "importantTerms": [{"term": "ATP", "definition": "Primary cellular energy currency."}],
+        }
+
+    monkeypatch.setattr("routes.materials.call_groq_json", fake_summary_groq)
+    sum_res = client.post(f"/api/materials/{mat_a_id}/summary", headers=headers_a, json={"mode": "beginner"})
+    assert sum_res.status_code == 200
+    sum_data = sum_res.get_json()
+    assert len(sum_data["keyPoints"]) == 9
+    assert len(sum_data["topicExplanations"]) == 1
+    assert len(sum_data["importantTerms"]) == 1
+
+    # Flashcards for Student A
+    def fake_cards_groq(_system, _prompt):
+        return {"cards": [{"front": f"Q{i}", "back": f"A{i}", "topic": "Glycolysis"} for i in range(12)]}
+
+    monkeypatch.setattr("routes.materials.call_groq_json", fake_cards_groq)
+    cards_res = client.post(f"/api/materials/{mat_a_id}/flashcards", headers=headers_a, json={"mode": "beginner"})
+    assert cards_res.status_code == 200
+    assert len(cards_res.get_json()["cards"]) == 12
+
+    # Quiz generation & wrong submission for Student A
+    def fake_quiz_groq(_system, _prompt):
+        return {
+            "title": "Respiration Quiz",
+            "questions": [
+                {
+                    "type": "mcq",
+                    "question": "Where does glycolysis happen?",
+                    "options": ["Cytoplasm", "Nucleus", "Golgi", "Lysosome"],
+                    "answer": "Cytoplasm",
+                    "explanation": "Glycolysis occurs in the cytoplasm.",
+                    "topic": "Glycolysis",
+                }
+            ],
+        }
+
+    monkeypatch.setattr("routes.quiz.call_groq_json", fake_quiz_groq)
+    quiz_res = client.post("/api/quiz/generate", headers=headers_a, json={"materialId": mat_a_id, "count": 1, "types": ["mcq"]})
+    assert quiz_res.status_code == 201
+    quiz_id = quiz_res.get_json()["quizId"]
+
+    sub_res = client.post(f"/api/quiz/{quiz_id}/submit", headers=headers_a, json={"answers": {"q1": "Nucleus"}})
+    assert sub_res.status_code == 200
+    assert sub_res.get_json()["percent"] == 0
+
+    # Performance & Analytics for Student A
+    analytics_a = client.get("/api/analytics", headers=headers_a).get_json()
+    assert analytics_a["totalAttempts"] == 1
+    assert analytics_a["bestScore"] == 0
+    assert analytics_a["latestScore"] == 0
+    assert analytics_a["materialsStudied"] == 1
+    assert len(analytics_a["materialAccuracy"]) == 1
+
+    # Coach overview & saved remediation for Student A
+    coach_a = client.get("/api/intelligence/overview", headers=headers_a).get_json()
+    assert coach_a["topics"][0]["topic"] == "Glycolysis"
+    assert coach_a["topics"][0]["pagesToRevise"] == [2]
+    assert len(coach_a["wrongQuestions"]) == 1
+    assert coach_a["wrongQuestions"][0]["correctAnswer"] == "Cytoplasm"
+
+    remediate_calls = {"count": 0}
+
+    def fake_remediate_groq(_system, _prompt):
+        remediate_calls["count"] += 1
+        return {
+            "simplifiedExplanation": "Glycolysis is the first step of breaking sugar.",
+            "keyPoints": ["Occurs in cytoplasm", "Produces pyruvate", "Makes net 2 ATP"],
+            "example": "Like splitting a $10 bill into two $5 bills.",
+            "commonMistakes": ["Thinking it happens in mitochondria"],
+        }
+
+    monkeypatch.setattr("routes.intelligence.call_groq_json", fake_remediate_groq)
+    monkeypatch.setattr("routes.quiz.call_groq_json", fake_quiz_groq)
+    rem1 = client.post("/api/intelligence/remediate", headers=headers_a, json={"topic": "Glycolysis", "materialId": mat_a_id})
+    assert rem1.status_code == 201
+    assert remediate_calls["count"] == 1
+
+    # Reopening notes reuses saved remediation without another AI call
+    rem2 = client.post("/api/intelligence/remediate", headers=headers_a, json={"topic": "Glycolysis", "materialId": mat_a_id})
+    assert rem2.status_code == 200
+    assert rem2.get_json()["reused"] is True
+    assert remediate_calls["count"] == 1
+
+    # Isolation check: Student B sees none of Student A's data
+    assert client.get("/api/materials", headers=headers_b).get_json() == []
+    assert client.get("/api/quiz/attempts", headers=headers_b).get_json() == []
+    analytics_b = client.get("/api/analytics", headers=headers_b).get_json()
+    assert analytics_b["totalAttempts"] == 0
+    assert analytics_b["materialsStudied"] == 0
+    coach_b = client.get("/api/intelligence/overview", headers=headers_b).get_json()
+    assert coach_b["topics"] == []
+    assert coach_b["wrongQuestions"] == []
+    assert client.get("/api/intelligence/remediations", headers=headers_b).get_json() == []

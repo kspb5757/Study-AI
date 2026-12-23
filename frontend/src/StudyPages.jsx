@@ -1,7 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import * as pdfjsLib from 'pdfjs-dist'
 import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Clock,
+  FileText,
+  Layers,
+  Loader2,
+  RotateCw,
+  Trash2,
+  Upload,
+  XCircle,
+} from 'lucide-react'
 import {
   deleteMaterial, generateFlashcards, generateQuiz, generateSummary,
   getMaterial, getMaterials, updateMaterial, uploadMaterial, ocrPage, finishOcr, getOcrPages, getOcrStatus,
@@ -9,6 +26,22 @@ import {
 import { useAuth } from './AuthContext.jsx'
 import { ModeBadge, ModeSelector } from './ModeSelector.jsx'
 import { useToast } from './ToastContext.jsx'
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  Checkbox,
+  EmptyState,
+  ErrorBanner,
+  Field,
+  Input,
+  PageHeader,
+  Skeleton,
+  SuccessBanner,
+  Table,
+  Tabs,
+} from './components/ui/index.js'
 import './study.css'
 
 const MAX_UPLOAD_MB = Number(import.meta.env.VITE_MAX_UPLOAD_MB || 50)
@@ -52,12 +85,11 @@ function validateFile(file) {
   return ''
 }
 
-function LoadingLines({ count = 3 }) {
-  return <div className="ui-skeleton study-skeleton" aria-label="Loading content" role="status">{Array.from({ length: count }, (_, index) => <span key={index} />)}</div>
-}
-
-function InlineError({ message, onRetry }) {
-  return <div className="ui-error study-error" role="alert"><span>{message}</span>{onRetry && <button className="ui-button ui-button-text text-button" onClick={onRetry}>Try again</button>}</div>
+function formatBytes(bytes) {
+  if (!bytes) return ''
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
 function formatDate(value) {
@@ -65,9 +97,27 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(date)
 }
 
+function isMaterialReady(status) {
+  return ['ready', 'uploaded', 'completed'].includes(status || 'completed')
+}
+
 function MaterialStatusBadge({ status }) {
-  const labels = { completed: '✓ Completed', processing: '◌ Processing', paused: '◷ Paused', partially_failed: '⚠ Partially Failed', failed: '✕ Failed', needs_ocr: '◌ Processing' }
-  return <span className={`tool-badge material-status status-${status || 'completed'}`}>{labels[status] || 'Completed'}</span>
+  const map = {
+    completed: { label: 'Completed', variant: 'success', Icon: CheckCircle2 },
+    processing: { label: 'Processing', variant: 'warning', Icon: Loader2 },
+    paused: { label: 'Paused', variant: 'warning', Icon: Clock },
+    partially_failed: { label: 'Partially failed', variant: 'warning', Icon: AlertTriangle },
+    failed: { label: 'Failed', variant: 'danger', Icon: XCircle },
+    needs_ocr: { label: 'Processing', variant: 'warning', Icon: Loader2 },
+  }
+  const entry = map[status] || map.completed
+  const { Icon } = entry
+  return (
+    <Badge variant={entry.variant}>
+      <Icon size={13} aria-hidden="true" />
+      {entry.label}
+    </Badge>
+  )
 }
 
 export function MaterialsPage() {
@@ -78,6 +128,7 @@ export function MaterialsPage() {
   const [loadError, setLoadError] = useState('')
   const [uploadError, setUploadError] = useState('')
   const [retryFile, setRetryFile] = useState(null)
+  const [selectedFileMeta, setSelectedFileMeta] = useState(null)
   const [uploading, setUploading] = useState(false)
   const [uploadedMaterial, setUploadedMaterial] = useState(null)
   const [progress, setProgress] = useState(0)
@@ -109,9 +160,15 @@ export function MaterialsPage() {
     if (validationMessage) {
       setUploadError(validationMessage)
       setRetryFile(null)
+      setSelectedFileMeta(null)
       showToast(validationMessage)
       return
     }
+    setSelectedFileMeta({
+      name: file.name,
+      type: file.name.split('.').pop()?.toUpperCase() || file.type || 'FILE',
+      size: formatBytes(file.size),
+    })
     setUploadError('')
     setRetryFile(null)
     setUploading(true)
@@ -121,9 +178,6 @@ export function MaterialsPage() {
       setProgress(100)
       setRetryFile(null)
       setUploadedMaterial(uploaded)
-      // Server-created OCR jobs own PDF processing. The browser fallback is only
-      // used for the legacy needs_ocr response; otherwise it would OCR native
-      // pages a second time and display a misleading page-by-page loop.
       if (uploaded.status === 'needs_ocr') await readOcr(file, uploaded)
       else if (uploaded.status === 'processing') await watchOcr(uploaded)
       await loadMaterials()
@@ -214,66 +268,370 @@ export function MaterialsPage() {
     } finally { setDeletingId('') }
   }
 
-  return <div className="study-page ruled-page">
-    <header className="study-page-heading">
-      <div><p className="eyebrow"><span className="eyebrow-rule" />Your notebook</p><h1>Materials</h1><p className="study-lede">Your class notes, ready to become a study plan.</p></div>
-      <span className="material-total">{loading ? '…' : `${materials.length} ${materials.length === 1 ? 'set' : 'sets'}`}</span>
-    </header>
+  const uploadStageLabel = uploading
+    ? (progress >= 100 ? 'Processing document…' : 'Uploading file…')
+    : ocrProgress
+      ? 'Reading scanned or handwritten pages…'
+      : 'Add a set of notes'
 
-    <section className={`upload-zone ${dragging ? 'is-dragging' : ''} ${uploading ? 'is-uploading' : ''}`} onDragEnter={(event) => { event.preventDefault(); setDragging(true) }} onDragOver={(event) => event.preventDefault()} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false) }} onDrop={(event) => { event.preventDefault(); setDragging(false); acceptFile(event.dataTransfer.files?.[0]) }} aria-label="Upload study notes">
-      <input ref={inputRef} className="visually-hidden" tabIndex={-1} type="file" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,image/png,image/jpeg,image/webp,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(event) => acceptFile(event.target.files?.[0])} />
-      <span className="upload-mark" aria-hidden="true">ï¼‹</span>
-      <div className="upload-copy"><h2>{uploading ? 'Uploading...' : 'Add a set of notes'}</h2><p>{uploading ? 'Reading your file, this can take a few minutes.' : `Drop a file here, or browse your device. PDF, DOCX, TXT, PNG, JPG up to ${MAX_UPLOAD_MB} MB.`}</p>{ocrProgress && <p>Reading page {Math.min(ocrProgress.done + 1, ocrProgress.total)} of {ocrProgress.total} · {ocrProgress.failed.length ? `Failed pages: ${ocrProgress.failed.join(', ')}` : 'You can leave this page; we\'ll keep reading.'}</p>}{ocrStatus?.status === 'waiting_for_provider' && <div role="status"><p>AI provider temporarily rate-limited OCR processing.</p><p>OCR temporarily paused. Processing will resume after the provider cooldown.</p><p>{cooldownSeconds ? `Estimated retry in ${cooldownSeconds}s.` : 'Cooldown expired; refreshing status.'} Completed: {ocrStatus.completed}/{ocrStatus.total}. Remaining: {remainingPages}. Failed: {ocrStatus.failed || 0}.</p></div>}{ocrStatus?.status === 'completed' && <p role="status">Document successfully processed.</p>}{ocrStatus?.failed > 0 && ocrStatus?.status !== 'waiting_for_provider' && <p role="alert">Some pages could not be processed. You can retry them.</p>}{ocrError && <p role="alert">{ocrError}</p>}</div>
-      {!uploading && !ocrProgress && <button className="ui-button secondary-button" type="button" onClick={() => inputRef.current?.click()}>Upload notes</button>}
-      {ocrProgress && <button className="ui-button secondary-button" type="button" onClick={() => { ocrCancelled.current = true; setOcrProgress(null) }}>Cancel reading</button>}
-      {uploading && <div className="upload-progress" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progress}><span style={{ width: `${progress}%` }} /></div>}
-      {uploadError && <div className="upload-error" role="alert"><span>{uploadError}</span><button className="ui-button" type="button" onClick={() => retryFile ? acceptFile(retryFile) : inputRef.current?.click()}>{retryFile ? 'Try again' : 'Choose another file'}</button></div>}
-    </section>
-    {uploadedMaterial && <div className="upload-success" role="status"><span>Added {uploadedMaterial.title}.</span><Link to={`/app/materials/${encodeURIComponent(uploadedMaterial.id)}`}>Open material</Link><button aria-label="Dismiss upload confirmation" onClick={() => setUploadedMaterial(null)}>Dismiss</button></div>}
+  return (
+    <div className="oc-study-page">
+      <PageHeader
+        eyebrow="Your notebook"
+        title="Materials"
+        description="Your class notes, ready to become a study plan."
+        meta={<Badge variant="navy">{loading ? '…' : `${materials.length} ${materials.length === 1 ? 'set' : 'sets'}`}</Badge>}
+      />
 
-    <section className="materials-section" aria-labelledby="materials-title">
-      <div className="section-title-row"><h2 id="materials-title">All materials</h2><span className="section-count">{loading ? 'Loading' : materials.length ? `${materials.length} total` : ''}</span></div>
-      {loadError ? <InlineError message={loadError} onRetry={loadMaterials} /> : loading ? <div className="materials-skeleton"><LoadingLines count={4} /></div> : materials.length === 0 ? <div className="ui-empty empty-note"><h3>Your first notes go here.</h3><p>Upload a class handout or your own notes to start making a study set.</p><button className="ui-button ui-button-text text-button" onClick={() => inputRef.current?.click()}>Choose your first file</button></div> : <div className="ui-table-wrap materials-table-wrap"><table className="ui-table materials-table"><thead><tr><th scope="col">Material</th><th scope="col">Added</th><th scope="col">Study tools</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead><tbody>{materials.map((material) => <tr key={material.id}>
-        <td className="material-name"><Link to={`/app/materials/${encodeURIComponent(material.id)}`}>{material.title}</Link><span>{material.filename}</span></td>
-        <td className="material-date">{formatDate(material.createdAt)}</td>
-        <td><div className="material-badges"><MaterialStatusBadge status={material.status} /><span className={material.hasSummary ? 'tool-badge is-ready' : 'tool-badge'}>{material.hasSummary ? 'Summary ready' : 'Summary not created'}</span><span className={material.hasFlashcards ? 'tool-badge is-ready' : 'tool-badge'}>{material.hasFlashcards ? 'Flashcards ready' : 'Flashcards not created'}</span></div></td>
-        <td className="material-actions">{confirmingId === material.id ? <div className="ui-confirm inline-confirm"><span>Delete this material?</span><button className="ui-button ui-button-text text-button danger-text" disabled={deletingId === material.id} onClick={() => removeMaterial(material.id)}>{deletingId === material.id ? 'Deleting…' : 'Delete'}</button><button className="ui-button ui-button-text text-button" autoFocus onClick={() => setConfirmingId('')}>Keep it</button></div> : <button className="ui-button ui-button-text icon-text-button" aria-label={`Delete ${material.title}`} onClick={() => setConfirmingId(material.id)}>Delete</button>}</td>
-      </tr>)}</tbody></table></div>}
-    </section>
-  </div>
+      <section
+        className={`oc-upload-zone ${dragging ? 'is-dragging' : ''}`}
+        onDragEnter={(event) => { event.preventDefault(); setDragging(true) }}
+        onDragOver={(event) => event.preventDefault()}
+        onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false) }}
+        onDrop={(event) => { event.preventDefault(); setDragging(false); acceptFile(event.dataTransfer.files?.[0]) }}
+        aria-label="Upload study notes"
+      >
+        <input
+          ref={inputRef}
+          className="visually-hidden"
+          tabIndex={-1}
+          type="file"
+          accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp,application/pdf,text/plain,image/png,image/jpeg,image/webp,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          onChange={(event) => acceptFile(event.target.files?.[0])}
+        />
+
+        <div className="oc-upload-icon" aria-hidden="true">
+          <Upload size={22} />
+        </div>
+
+        <div className="oc-upload-copy">
+          <h2>{uploadStageLabel}</h2>
+          <p>
+            {uploading
+              ? 'Reading your file, this can take a few minutes.'
+              : `Drop a file here, or browse your device. PDF, DOCX, TXT, PNG, JPG up to ${MAX_UPLOAD_MB} MB.`}
+          </p>
+        </div>
+
+        {selectedFileMeta && (uploading || ocrProgress || uploadError) && (
+          <motion.div
+            className="oc-file-preview"
+            initial={{ opacity: 0, y: -10, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.2 }}
+          >
+            <FileText size={16} aria-hidden="true" />
+            <strong>{selectedFileMeta.name}</strong>
+            <span className="oc-file-preview-meta">
+              {selectedFileMeta.type} · {selectedFileMeta.size}
+            </span>
+          </motion.div>
+        )}
+
+        {uploading && (
+          <div className="oc-upload-stage">
+            <div className="oc-upload-stage-head">
+              <span>{progress >= 100 ? 'Processing' : 'Uploading'}</span>
+              <span>{progress}%</span>
+            </div>
+            <div
+              className="oc-progress-track"
+              role="progressbar"
+              aria-label="Upload progress"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow={progress}
+            >
+              <span className="oc-progress-fill" style={{ width: `${progress}%` }} />
+            </div>
+          </div>
+        )}
+
+        {ocrProgress && (
+          <div className="oc-ocr-box" role="status">
+            <strong>
+              Reading page {Math.min(ocrProgress.done + 1, ocrProgress.total)} of {ocrProgress.total}
+            </strong>
+            <p>
+              {ocrProgress.failed.length
+                ? `Failed pages: ${ocrProgress.failed.join(', ')}`
+                : "You can leave this page; we'll keep reading."}
+            </p>
+            {ocrStatus?.status === 'waiting_for_provider' && (
+              <div>
+                <p>AI provider temporarily rate-limited OCR processing.</p>
+                <p>OCR temporarily paused. Processing will resume after the provider cooldown.</p>
+                <p>
+                  {cooldownSeconds ? `Estimated retry in ${cooldownSeconds}s.` : 'Cooldown expired; refreshing status.'}{' '}
+                  Completed: {ocrStatus.completed}/{ocrStatus.total}. Remaining: {remainingPages}. Failed: {ocrStatus.failed || 0}.
+                </p>
+              </div>
+            )}
+            {ocrStatus?.status === 'completed' && <p>Document successfully processed.</p>}
+            {ocrStatus?.failed > 0 && ocrStatus?.status !== 'waiting_for_provider' && (
+              <p role="alert">Some pages could not be processed. You can retry them.</p>
+            )}
+            {ocrError && <p role="alert" style={{ color: 'var(--margin-red)' }}>{ocrError}</p>}
+          </div>
+        )}
+
+        {!uploading && !ocrProgress && (
+          <Button variant="primary" onClick={() => inputRef.current?.click()}>
+            <Upload size={16} aria-hidden="true" />
+            Upload notes
+          </Button>
+        )}
+
+        {ocrProgress && (
+          <Button
+            variant="secondary"
+            onClick={() => { ocrCancelled.current = true; setOcrProgress(null) }}
+          >
+            Cancel reading
+          </Button>
+        )}
+
+        {uploadError && (
+          <motion.div
+            style={{ width: '100%', maxWidth: 540 }}
+            initial={{ x: -6 }}
+            animate={{ x: [ -6, 6, -4, 4, 0 ] }}
+            transition={{ duration: 0.32 }}
+          >
+            <ErrorBanner
+              message={uploadError}
+              retryLabel={retryFile ? 'Try again' : 'Choose another file'}
+              onRetry={() => (retryFile ? acceptFile(retryFile) : inputRef.current?.click())}
+            />
+          </motion.div>
+        )}
+      </section>
+
+      {uploadedMaterial && (
+        <SuccessBanner
+          message={`Added ${uploadedMaterial.title}.`}
+          action={
+            <Link className="oc-btn oc-btn--text oc-btn--sm" to={`/app/materials/${encodeURIComponent(uploadedMaterial.id)}`}>
+              Open material
+            </Link>
+          }
+          onDismiss={() => setUploadedMaterial(null)}
+        />
+      )}
+
+      <section aria-labelledby="materials-title">
+        <div className="oc-section-head">
+          <h2 id="materials-title">All materials</h2>
+          <span style={{ fontSize: 'var(--text-14)', color: 'var(--text-soft)' }}>
+            {loading ? 'Loading' : materials.length ? `${materials.length} total` : ''}
+          </span>
+        </div>
+
+        {loadError ? (
+          <ErrorBanner message={loadError} onRetry={loadMaterials} />
+        ) : loading ? (
+          <Skeleton lines={4} label="Loading materials" />
+        ) : materials.length === 0 ? (
+          <EmptyState
+            icon={BookOpen}
+            title="Your first notes go here."
+            description="Upload a class handout or your own notes to start making a study set."
+            action={
+              <Button variant="primary" onClick={() => inputRef.current?.click()}>
+                Choose your first file
+              </Button>
+            }
+          />
+        ) : (
+          <Table>
+            <thead>
+              <tr>
+                <th scope="col">Material</th>
+                <th scope="col">Added</th>
+                <th scope="col">Study tools</th>
+                <th scope="col"><span className="visually-hidden">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {materials.map((material) => (
+                <tr key={material.id}>
+                  <td>
+                    <Link className="oc-material-link" to={`/app/materials/${encodeURIComponent(material.id)}`}>
+                      {material.title}
+                    </Link>
+                    <span className="oc-material-filename">{material.filename}</span>
+                  </td>
+                  <td style={{ whiteSpace: 'nowrap', color: 'var(--text-soft)' }}>
+                    {formatDate(material.createdAt)}
+                  </td>
+                  <td>
+                    <div className="oc-badge-row">
+                      <MaterialStatusBadge status={material.status} />
+                      <Badge variant={material.hasSummary ? 'success' : 'neutral'}>
+                        {material.hasSummary ? 'Summary ready' : 'Summary not created'}
+                      </Badge>
+                      <Badge variant={material.hasFlashcards ? 'success' : 'neutral'}>
+                        {material.hasFlashcards ? 'Flashcards ready' : 'Flashcards not created'}
+                      </Badge>
+                    </div>
+                  </td>
+                  <td style={{ textAlign: 'right' }}>
+                    {confirmingId === material.id ? (
+                      <div className="oc-inline-confirm" style={{ justifyContent: 'flex-end' }}>
+                        <span style={{ fontSize: 'var(--text-14)' }}>Delete?</span>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          disabled={deletingId === material.id}
+                          onClick={() => removeMaterial(material.id)}
+                        >
+                          {deletingId === material.id ? 'Deleting…' : 'Delete'}
+                        </Button>
+                        <Button variant="secondary" size="sm" autoFocus onClick={() => setConfirmingId('')}>
+                          Keep it
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        variant="text"
+                        size="sm"
+                        aria-label={`Delete ${material.title}`}
+                        onClick={() => setConfirmingId(material.id)}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                        Delete
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        )}
+      </section>
+    </div>
+  )
 }
 
 function StudyDeck({ cards, onRetry }) {
+  const prefersReduced = useReducedMotion()
   const [index, setIndex] = useState(0)
+  const [direction, setDirection] = useState(1)
   const [flipped, setFlipped] = useState(false)
   const [remembered, setRemembered] = useState({})
   const card = cards[index]
   const rememberedCount = Object.values(remembered).filter(Boolean).length
 
   function moveBy(amount) {
+    setDirection(amount >= 0 ? 1 : -1)
     setIndex((current) => (current + amount + cards.length) % cards.length)
     setFlipped(false)
   }
+
   function markCard(value) {
     setRemembered((current) => ({ ...current, [index]: value }))
     moveBy(1)
   }
+
   function handleCardKeyDown(event) {
     if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); setFlipped((current) => !current) }
     if (event.key === 'ArrowLeft') { event.preventDefault(); moveBy(-1) }
     if (event.key === 'ArrowRight') { event.preventDefault(); moveBy(1) }
   }
 
-  if (!cards.length) return <div className="ui-empty empty-note"><h3>No cards came back for these notes.</h3><p>Try generating flashcards again.</p><button className="ui-button ui-button-primary primary-button compact-button" onClick={onRetry}>Generate flashcards</button></div>
-  if (rememberedCount === cards.length) return <div className="deck-complete" role="status"><h2>You reviewed every card.</h2><p>{cards.length} cards marked “Got it”. Review the full set again or return to your materials.</p><button className="ui-button ui-button-primary primary-button compact-button" onClick={() => { setRemembered({}); setIndex(0); setFlipped(false) }}>Review all cards</button></div>
-  return <div className="deck-wrap">
-    <div className="deck-topline"><span>{card.topic || 'Study card'}</span><span>{index + 1} of {cards.length}</span></div>
-    <div className={`study-card ${flipped ? 'is-flipped' : ''}`} role="button" tabIndex={0} aria-label={`${flipped ? 'Answer' : 'Question'}: ${flipped ? card.back : card.front}. Press space to flip.`} onClick={() => setFlipped((current) => !current)} onKeyDown={handleCardKeyDown}>
-      <div className="study-card-inner"><div className="study-card-face study-card-front"><span className="card-face-label">Question</span><p>{card.front}</p><span className="card-hint">Click or press Space to reveal</span></div><div className="study-card-face study-card-back" aria-hidden={!flipped}><span className="card-face-label">Answer</span><p>{card.back}</p><span className="card-hint">Click or press Space to return</span></div></div>
+  if (!cards.length) {
+    return (
+      <EmptyState
+        icon={Layers}
+        title="No cards came back for these notes."
+        description="Try generating flashcards again."
+        action={<Button variant="primary" onClick={onRetry}>Generate flashcards</Button>}
+      />
+    )
+  }
+
+  if (rememberedCount === cards.length) {
+    return (
+      <Card style={{ textAlign: 'center', padding: 'var(--space-8)' }} role="status">
+        <h2 style={{ marginBottom: 8 }}>You reviewed every card.</h2>
+        <p style={{ color: 'var(--text-soft)', marginBottom: 20 }}>
+          {cards.length} cards marked “Got it”. Review the full set again or return to your materials.
+        </p>
+        <Button
+          variant="primary"
+          onClick={() => { setRemembered({}); setIndex(0); setFlipped(false) }}
+        >
+          <RotateCw size={16} aria-hidden="true" />
+          Review all cards
+        </Button>
+      </Card>
+    )
+  }
+
+  return (
+    <div className="oc-deck-wrap">
+      <div className="oc-deck-topline">
+        <span>{card.topic || 'Study card'}</span>
+        <span>{index + 1} of {cards.length}</span>
+      </div>
+
+      <div className="oc-progress-track" aria-hidden="true">
+        <span className="oc-progress-fill" style={{ width: `${((index + 1) / cards.length) * 100}%` }} />
+      </div>
+
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.button
+          key={index}
+          type="button"
+          className={`oc-flip-card ${flipped ? 'is-flipped' : ''}`}
+          aria-label={`${flipped ? 'Answer' : 'Question'}: ${flipped ? card.back : card.front}. Press space to flip.`}
+          onClick={() => setFlipped((current) => !current)}
+          onKeyDown={handleCardKeyDown}
+          initial={prefersReduced ? { opacity: 0 } : { opacity: 0, x: direction * 24 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: -direction * 24 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <div className="oc-flip-card-inner">
+            <div className="oc-flip-face">
+              <span className="oc-flip-face-label">Question</span>
+              <p className="oc-flip-face-text">{card.front}</p>
+              <span className="oc-flip-hint">Click or press Space to reveal · Arrow keys to navigate</span>
+            </div>
+            <div className="oc-flip-face oc-flip-face--back" aria-hidden={!flipped}>
+              <span className="oc-flip-face-label">Answer</span>
+              <p className="oc-flip-face-text">{card.back}</p>
+              <span className="oc-flip-hint">Click or press Space to return</span>
+            </div>
+          </div>
+        </motion.button>
+      </AnimatePresence>
+
+      <div className="oc-deck-controls">
+        <Button variant="secondary" size="sm" aria-label="Previous card" onClick={() => moveBy(-1)}>
+          <ArrowLeft size={15} aria-hidden="true" />
+          Previous
+        </Button>
+        <span style={{ fontSize: 'var(--text-14)', color: 'var(--text-soft)' }}>
+          {rememberedCount} of {cards.length} remembered
+        </span>
+        <Button variant="secondary" size="sm" aria-label="Next card" onClick={() => moveBy(1)}>
+          Next
+          <ArrowRight size={15} aria-hidden="true" />
+        </Button>
+      </div>
+
+      <div className="oc-deck-actions">
+        <Button variant="secondary" onClick={() => markCard(false)}>
+          Review again
+        </Button>
+        <Button variant="primary" onClick={() => markCard(true)}>
+          <Check size={16} aria-hidden="true" />
+          Got it
+        </Button>
+      </div>
     </div>
-    <div className="deck-controls"><button className="ui-button secondary-button deck-arrow" aria-label="Previous card" onClick={() => moveBy(-1)}>Previous</button><span className="remembered-count">{rememberedCount} of {cards.length} remembered</span><button className="ui-button secondary-button deck-arrow" aria-label="Next card" onClick={() => moveBy(1)}>Next</button></div>
-    <div className="deck-actions"><button className="ui-button review-button" onClick={() => markCard(false)}>Review again</button><button className="ui-button ui-button-primary primary-button got-it-button" onClick={() => markCard(true)}>Got it</button></div>
-  </div>
+  )
 }
 
 const TABS = ['Summary', 'Flashcards', 'Quiz']
@@ -351,24 +709,26 @@ export function MaterialDetailPage() {
     }
   }
 
-  async function requestSummary() {
+  async function requestSummary(force = false) {
     setSummaryLoading(true); setTabError('')
     try {
-      const generated = await generateSummary(id, learningMode)
+      const generated = await generateSummary(id, learningMode, { force })
       const modeUsed = generated.mode || learningMode
       setMaterial((current) => {
         if (!current) return current
         return {
           ...current,
-          summary: current.summary || generated,
+          summary: force || !current.summary ? generated : current.summary,
           summaries: { ...(current.summaries || {}), [modeUsed]: generated },
           topics: current.topics?.length ? current.topics : (generated.topics || []),
         }
       })
+      if (force) showToast('Summary regenerated.')
     }
     catch (error) { setTabError(error.message || 'The summary could not be generated.'); showToast(error.message || 'The summary could not be generated.') }
     finally { setSummaryLoading(false) }
   }
+
   async function requestCards() {
     setCardsLoading(true); setTabError('')
     try {
@@ -386,6 +746,7 @@ export function MaterialDetailPage() {
     catch (error) { setTabError(error.message || 'Flashcards could not be generated.'); showToast(error.message || 'Flashcards could not be generated.') }
     finally { setCardsLoading(false) }
   }
+
   async function startQuiz() {
     setQuizLoading(true); setTabError('')
     try {
@@ -396,38 +757,214 @@ export function MaterialDetailPage() {
     finally { setQuizLoading(false) }
   }
 
-  if (loading) return <div className="study-page ruled-page"><p className="eyebrow"><span className="eyebrow-rule" />Material</p><LoadingLines count={5} /></div>
-  if (loadError) return <div className="study-page ruled-page"><Link className="back-link" to="/app/materials">Back to materials</Link><InlineError message={loadError} onRetry={loadMaterial} /></div>
+  if (loading) return <div className="oc-study-page"><Skeleton lines={5} /></div>
+  if (loadError) {
+    return (
+      <div className="oc-study-page">
+        <Link className="oc-btn oc-btn--text" to="/app/materials"><ArrowLeft size={16} aria-hidden="true" /> Back to materials</Link>
+        <ErrorBanner message={loadError} onRetry={loadMaterial} />
+      </div>
+    )
+  }
 
-  return <div className="study-page ruled-page material-detail-page">
-    <Link className="back-link" to="/app/materials">Back to materials</Link>
-    <header className="study-page-heading detail-heading"><div><p className="eyebrow"><span className="eyebrow-rule" />Study material</p><h1>{material?.title || 'Untitled material'}</h1><p className="study-lede">{material?.topics?.join(', ') || 'Choose a study tool to get started.'}</p></div></header>
-    <form className="subject-editor" onSubmit={saveSubject}>
-      <label className="ui-field">
-        Subject
-        <input type="text" value={subjectInput} maxLength={120} onChange={(e) => setSubjectInput(e.target.value)} />
-      </label>
-      <button type="submit" className="ui-button" disabled={savingSubject || !subjectInput.trim()}>
-        {savingSubject ? 'Saving…' : 'Save subject'}
-      </button>
-    </form>
-    <div className="material-mode-row"><span>Learning mode</span><ModeSelector /></div>
-    <div className="ui-tabs study-tabs" role="tablist" aria-label="Study tools">{TABS.map((item, index) => <button key={item} role="tab" id={`tab-${item.toLowerCase()}`} aria-selected={tab === item} aria-controls={`panel-${item.toLowerCase()}`} tabIndex={tab === item ? 0 : -1} className={`ui-tab ${tab === item ? 'is-active' : ''}`} onKeyDown={(event) => { const next = event.key === 'ArrowRight' ? (index + 1) % TABS.length : event.key === 'ArrowLeft' ? (index + TABS.length - 1) % TABS.length : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : index; if (next !== index) { event.preventDefault(); const target = TABS[next]; setTab(target); document.getElementById(`tab-${target.toLowerCase()}`)?.focus() } }} onClick={() => { setTab(item); setTabError('') }}>{item}</button>)}</div>
-    <section className="tab-panel" role="tabpanel" id={`panel-${tab.toLowerCase()}`} aria-labelledby={`tab-${tab.toLowerCase()}`}>
-      {tabError && <InlineError message={tabError} onRetry={tab === 'Summary' ? requestSummary : tab === 'Flashcards' ? requestCards : tab === 'Quiz' ? startQuiz : null} />}
-      {tab === 'Summary' && <>
-        {!summary && !summaryLoading && <div className="tool-intro"><p>Turn this material into a short, clear review with the ideas worth remembering.</p><button className="ui-button ui-button-primary primary-button compact-button" onClick={requestSummary}>Generate summary</button></div>}
-        {summaryLoading && <div className="summary-loading"><p>Pulling the main ideas together…</p><LoadingLines count={5} /></div>}
-        {summary && <article className="ui-reading-panel summary-content"><div className="summary-meta-row"><p className="summary-title">{summary.title}</p><ModeBadge mode={summary.mode || learningMode} /></div><p className="summary-paragraph">{summary.summary}</p>{summary.keyPoints?.length > 0 && <ul className="key-points">{summary.keyPoints.map((point, index) => <li key={`${index}-${point}`}><mark className="ui-key-point">{point}</mark></li>)}</ul>}<div className="summary-topics"><span>Topics</span><p>{summary.topics?.join(', ') || 'No topics listed'}</p></div><p className="ai-note">AI-generated. Check against your source before relying on it.</p></article>}
-      </>}
-      {tab === 'Flashcards' && <>
-        {!cards && !cardsLoading && <div className="tool-intro"><p>Practice recall one idea at a time. Flip a card when you’re ready to check your answer.</p><button className="ui-button ui-button-primary primary-button compact-button" onClick={requestCards}>Generate flashcards</button></div>}
-        {cardsLoading && <div className="cards-loading"><LoadingLines count={4} /></div>}
-        {cards && <><div className="deck-mode-row"><ModeBadge mode={flashcardSet?.mode || learningMode} /></div><StudyDeck key={`${id}-${flashcardSet?.mode || learningMode}`} cards={cards} onRetry={requestCards} /></>}
-      </>}
-      {tab === 'Quiz' && <div className="quiz-setup"><p className="quiz-intro">Choose a length and question style. You can mix all three.</p><fieldset className="quiz-fieldset"><legend>Number of questions</legend><div className="choice-row">{[5, 10, 15].map((count) => <label className="choice-pill" key={count}><input type="radio" name="question-count" value={count} checked={questionCount === count} onChange={() => setQuestionCount(count)} /><span>{count}</span></label>)}</div></fieldset><fieldset className="quiz-fieldset"><legend>Question types</legend><div className="type-choices">{[['mcq', 'Multiple choice'], ['true_false', 'True or false'], ['short_answer', 'Short answer']].map(([value, label]) => <label className="type-choice" key={value}><input type="checkbox" checked={types.includes(value)} onChange={() => setTypes((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value])} /><span>{label}</span></label>)}</div></fieldset><button className="ui-button ui-button-primary primary-button compact-button" disabled={quizLoading || !types.length} onClick={startQuiz}>{quizLoading ? 'Preparing quiz…' : 'Start quiz'}</button></div>}
-    </section>
-  </div>
+  return (
+    <div className="oc-study-page">
+      <PageHeader
+        eyebrow="Study material"
+        title={material?.title || 'Untitled material'}
+        description={material?.topics?.join(', ') || 'Choose a study tool to get started.'}
+        breadcrumbs={[
+          { label: 'Materials', to: '/app/materials' },
+          { label: material?.title || 'Material' },
+        ]}
+      />
+
+      <Card>
+        <form className="oc-subject-form" onSubmit={saveSubject}>
+          <Field label="Subject">
+            {(props) => (
+              <Input
+                {...props}
+                type="text"
+                value={subjectInput}
+                maxLength={120}
+                onChange={(e) => setSubjectInput(e.target.value)}
+              />
+            )}
+          </Field>
+          <Button type="submit" variant="secondary" disabled={savingSubject || !subjectInput.trim()} loading={savingSubject}>
+            {savingSubject ? 'Saving…' : 'Save subject'}
+          </Button>
+        </form>
+
+        <div className="oc-mode-block" style={{ marginTop: 20 }}>
+          <span className="oc-mode-block-label">Learning mode</span>
+          <ModeSelector />
+        </div>
+      </Card>
+
+      <div>
+        <Tabs
+          items={TABS}
+          active={tab}
+          onChange={(nextTab) => { setTab(nextTab); setTabError('') }}
+          label="Study tools"
+        />
+      </div>
+
+      <section role="tabpanel" id={`panel-${tab.toLowerCase()}`} aria-labelledby={`tab-${tab.toLowerCase()}`}>
+        {tabError && (
+          <div style={{ marginBottom: 16 }}>
+            <ErrorBanner
+              message={tabError}
+              onRetry={tab === 'Summary' ? requestSummary : tab === 'Flashcards' ? requestCards : tab === 'Quiz' ? startQuiz : null}
+            />
+          </div>
+        )}
+
+        {tab === 'Summary' && (
+          <>
+            {!summary && !summaryLoading && (
+              <Card>
+                <p style={{ marginBottom: 16, color: 'var(--text-soft)' }}>
+                  Turn this material into a short, clear review with the ideas worth remembering.
+                </p>
+                <Button variant="primary" onClick={() => requestSummary(false)}>Generate summary</Button>
+              </Card>
+            )}
+            {summaryLoading && (
+              <Card>
+                <p style={{ marginBottom: 12, color: 'var(--text-soft)' }}>Pulling the main ideas together…</p>
+                <Skeleton lines={5} />
+              </Card>
+            )}
+            {summary && !summaryLoading && (
+              <Card variant="notebook" as="article">
+                <div className="oc-summary-meta">
+                  <h2>{summary.title}</h2>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <ModeBadge mode={summary.mode || learningMode} />
+                    <Button variant="secondary" size="sm" onClick={() => requestSummary(true)}>
+                      <RotateCw size={14} aria-hidden="true" />
+                      Regenerate summary
+                    </Button>
+                  </div>
+                </div>
+                <p className="oc-reading-prose">{summary.summary}</p>
+                {summary.keyPoints?.length > 0 && (
+                  <ul className="oc-key-points">
+                    {summary.keyPoints.map((point, index) => (
+                      <li key={`${index}-${point}`}>
+                        <mark className="oc-highlight">{point}</mark>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {summary.topicExplanations?.length > 0 && (
+                  <div style={{ marginTop: 20, display: 'grid', gap: 12 }}>
+                    <h3 style={{ fontSize: 'var(--text-20)' }}>Topic breakdown</h3>
+                    {summary.topicExplanations.map((item) => (
+                      <div key={item.topic} style={{ padding: '10px 14px', background: 'var(--page)', borderRadius: 'var(--radius-control)', border: '1px solid var(--border)' }}>
+                        <strong style={{ color: 'var(--navy)' }}>{item.topic}</strong>
+                        <p className="oc-reading-prose" style={{ marginTop: 4 }}>{item.explanation}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {summary.importantTerms?.length > 0 && (
+                  <div style={{ marginTop: 20 }}>
+                    <h3 style={{ fontSize: 'var(--text-20)', marginBottom: 10 }}>Important terms</h3>
+                    <dl style={{ margin: 0, display: 'grid', gap: 8 }}>
+                      {summary.importantTerms.map((item) => (
+                        <div key={item.term} style={{ fontSize: 'var(--text-14)' }}>
+                          <dt style={{ fontWeight: 700, color: 'var(--navy)', display: 'inline' }}>{item.term}: </dt>
+                          <dd style={{ margin: 0, display: 'inline', color: 'var(--text)' }}>{item.definition}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                )}
+                <div className="oc-summary-topics">
+                  <strong>Topics:</strong>
+                  <span>{summary.topics?.join(', ') || 'No topics listed'}</span>
+                </div>
+                <p style={{ marginTop: 12, fontSize: 13, color: 'var(--text-soft)' }}>
+                  AI-generated. Check against your source before relying on it.
+                </p>
+              </Card>
+            )}
+          </>
+        )}
+
+        {tab === 'Flashcards' && (
+          <>
+            {!cards && !cardsLoading && (
+              <Card>
+                <p style={{ marginBottom: 16, color: 'var(--text-soft)' }}>
+                  Practice recall one idea at a time. Flip a card when you’re ready to check your answer.
+                </p>
+                <Button variant="primary" onClick={requestCards}>Generate flashcards</Button>
+              </Card>
+            )}
+            {cardsLoading && <Skeleton lines={4} />}
+            {cards && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div><ModeBadge mode={flashcardSet?.mode || learningMode} /></div>
+                <StudyDeck key={`${id}-${flashcardSet?.mode || learningMode}`} cards={cards} onRetry={requestCards} />
+              </div>
+            )}
+          </>
+        )}
+
+        {tab === 'Quiz' && (
+          <Card>
+            <div className="oc-quiz-setup">
+              <p style={{ color: 'var(--text-soft)' }}>
+                Choose a length and question style. You can mix all three.
+              </p>
+              <fieldset className="oc-fieldset">
+                <legend>Number of questions</legend>
+                <div className="oc-pill-choices">
+                  {[5, 10, 15].map((count) => (
+                    <label className="oc-pill-choice" key={count}>
+                      <input
+                        type="radio"
+                        name="question-count"
+                        value={count}
+                        checked={questionCount === count}
+                        onChange={() => setQuestionCount(count)}
+                      />
+                      <span>{count}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset className="oc-fieldset">
+                <legend>Question types</legend>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+                  {[['mcq', 'Multiple choice'], ['true_false', 'True or false'], ['short_answer', 'Short answer']].map(([value, label]) => (
+                    <Checkbox
+                      key={value}
+                      label={label}
+                      checked={types.includes(value)}
+                      onChange={() => setTypes((current) => current.includes(value) ? current.filter((item) => item !== value) : [...current, value])}
+                    />
+                  ))}
+                </div>
+              </fieldset>
+
+              <div>
+                <Button variant="primary" disabled={quizLoading || !types.length} loading={quizLoading} onClick={startQuiz}>
+                  {quizLoading ? 'Preparing quiz…' : 'Start quiz'}
+                </Button>
+              </div>
+            </div>
+          </Card>
+        )}
+      </section>
+    </div>
+  )
 }
 
 export function FlashcardsPage() {
@@ -446,17 +983,19 @@ export function FlashcardsPage() {
 
   async function loadMaterials() {
     setLoading(true); setLoadError('')
-    try { setMaterials((await getMaterials()).filter((item) => item.hasFlashcards)) }
-    catch (error) { setLoadError(error.message || 'Materials with flashcards could not be loaded.') }
+    try { setMaterials(await getMaterials()) }
+    catch (error) { setLoadError(error.message || 'Materials could not be loaded.') }
     finally { setLoading(false) }
   }
   useEffect(() => { loadMaterials() }, [])
 
   async function study(material) {
+    if (cardsLoading || !isMaterialReady(material.status)) return
     setSelected(material); setCards(null); setCardsMode(''); setCardsError(''); setCardsLoading(true)
     try {
       const detail = await getMaterial(material.id)
       const result = pickModeFlashcards(detail, learningMode) ?? await generateFlashcards(material.id, learningMode)
+      setMaterials((prev) => prev.map((m) => (m.id === material.id ? { ...m, hasFlashcards: true } : m)))
       const deck = result.cards || result || []
       const focusedDeck = topicFocus ? deck.filter((card) => String(card.topic || '').toLowerCase().includes(topicFocus.toLowerCase())) : deck
       if (topicFocus && !focusedDeck.length) setCardsError(`No cards for ${topicFocus} in this material. Choose another material or review the full deck.`)
@@ -466,11 +1005,99 @@ export function FlashcardsPage() {
     finally { setCardsLoading(false) }
   }
 
-  return <div className="study-page ruled-page flashcards-page">
-    <header className="study-page-heading"><div><p className="eyebrow"><span className="eyebrow-rule" />Active recall</p><h1>Flashcards</h1><p className="study-lede">A small stack of questions can take you a long way.</p></div></header>
-    {loading ? <LoadingLines count={4} /> : loadError ? <InlineError message={loadError} onRetry={loadMaterials} /> : materials.length === 0 ? <div className="ui-empty empty-note"><h3>No flashcards yet.</h3><p>Upload notes and generate a set of flashcards to start practicing.</p><Link className="ui-button ui-button-text text-button" to="/app/materials">Go to materials</Link></div> : <div className="flashcards-layout">
-      <aside className="flashcard-material-picker"><h2>Choose a material</h2><div className="picker-list">{materials.map((material) => <button key={material.id} className={`picker-item ${selected?.id === material.id ? 'is-selected' : ''}`} onClick={() => study(material)} disabled={cardsLoading}><span>{material.title}</span><small>{material.filename}</small></button>)}</div></aside>
-      <section className="flashcard-study-area" aria-label="Flashcard practice">{!selected && <div className="choose-card-note"><p>Choose a material to bring its flashcards to the desk.</p></div>}{cardsLoading && <LoadingLines count={4} />}{cardsError && <><InlineError message={cardsError} onRetry={() => selected && study(selected)} />{topicFocus && <Link className="ui-button ui-button-text text-button" to="/app/flashcards">Study the full deck</Link>}</>}{cards && !cardsLoading && <><div className="active-deck-title"><span>Now studying</span><h2>{selected.title}</h2><ModeBadge mode={cardsMode || learningMode} /></div><StudyDeck key={`${selected.id}-${cardsMode}`} cards={cards} onRetry={() => study(selected)} /></>}</section>
-    </div>}
-  </div>
+  return (
+    <div className="oc-study-page">
+      <PageHeader
+        eyebrow="Active recall"
+        title="Flashcards"
+        description="A small stack of questions can take you a long way."
+      />
+
+      {loading ? (
+        <Skeleton lines={4} />
+      ) : loadError ? (
+        <ErrorBanner message={loadError} onRetry={loadMaterials} />
+      ) : materials.length === 0 ? (
+        <EmptyState
+          icon={Layers}
+          title="No materials uploaded yet."
+          description="Upload your class notes first to study or generate flashcards."
+          action={<Link className="oc-btn oc-btn--primary" to="/app/materials">Go to materials</Link>}
+        />
+      ) : (
+        <div className="oc-flashcards-layout">
+          <Card padding="sm" as="aside">
+            <CardHeader title="Your materials" subtitle={`${materials.length} uploaded`} />
+            <div className="oc-picker-list">
+              {materials.map((material) => {
+                const ready = isMaterialReady(material.status)
+                const isSelected = selected?.id === material.id
+                return (
+                  <div
+                    key={material.id}
+                    className={`oc-picker-item ${isSelected ? 'is-selected' : ''}`}
+                    style={{ cursor: 'default', gap: 8 }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                      <div>
+                        <strong>{material.title}</strong>
+                        <small style={{ display: 'block' }}>{material.subject || material.title} · {material.filename}</small>
+                        <small style={{ display: 'block' }}>{formatDate(material.createdAt)}</small>
+                      </div>
+                      <MaterialStatusBadge status={material.status} />
+                    </div>
+                    <Button
+                      variant={isSelected ? 'secondary' : material.hasFlashcards ? 'primary' : 'secondary'}
+                      size="sm"
+                      disabled={cardsLoading || !ready}
+                      title={!ready ? 'Still processing — available once ready' : undefined}
+                      onClick={() => study(material)}
+                    >
+                      {!ready
+                        ? 'Still processing…'
+                        : material.hasFlashcards
+                          ? 'Study cards'
+                          : 'Generate flashcards'}
+                    </Button>
+                    {!ready && (
+                      <small style={{ color: 'var(--warning)' }}>Still processing — flashcards unlock once OCR finishes.</small>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </Card>
+
+          <section aria-label="Flashcard practice">
+            {!selected && (
+              <Card>
+                <p style={{ color: 'var(--text-soft)' }}>Choose a material to bring its flashcards to the desk.</p>
+              </Card>
+            )}
+            {cardsLoading && <Skeleton lines={4} />}
+            {cardsError && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <ErrorBanner message={cardsError} onRetry={() => selected && study(selected)} />
+                {topicFocus && (
+                  <Link className="oc-btn oc-btn--text" to="/app/flashcards">Study the full deck</Link>
+                )}
+              </div>
+            )}
+            {cards && !cardsLoading && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+                  <div>
+                    <span style={{ fontSize: 13, color: 'var(--text-soft)' }}>Now studying</span>
+                    <h2>{selected.title}</h2>
+                  </div>
+                  <ModeBadge mode={cardsMode || learningMode} />
+                </div>
+                <StudyDeck key={`${selected.id}-${cardsMode}`} cards={cards} onRetry={() => study(selected)} />
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  )
 }

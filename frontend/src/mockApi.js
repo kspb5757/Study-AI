@@ -191,6 +191,21 @@ export async function mockRequest(endpoint, payload = {}) {
       ...base,
       title: `${materialTitle} (${MODE_LABELS[mode]})`,
       summary: `${prefix}${base.summary}`,
+      keyPoints: [
+        ...(base.keyPoints || []),
+        'Review definitions and relationships in your own words.',
+        'Connect each concept to concrete examples from class.',
+        'Identify common mistakes before taking a timed check.',
+        'Focus extra time on topics below 60% accuracy.',
+        'Use active recall flashcards to reinforce key terms.',
+      ].slice(0, 10),
+      topicExplanations: (base.topics || []).map((t) => ({
+        topic: t,
+        explanation: `${t} is a core concept in ${materialTitle}; focus on how it connects to the main process.`,
+      })),
+      importantTerms: [
+        { term: materialTitle, definition: `Primary subject covered in ${materialTitle}.` },
+      ],
       mode,
     }
     modeMap[mode] = generated
@@ -274,7 +289,22 @@ export async function mockRequest(endpoint, payload = {}) {
     })
     return { score, total: results.length, percent, perTopic, results }
   }
-  if (endpoint === 'GET /analytics') return { average: 74, attempts, topicAccuracy: [{ topic: 'Cell structure', percent: 84 }, { topic: 'Light reactions', percent: 71 }, { topic: 'Processes', percent: 66 }, { topic: 'Calvin cycle', percent: 54 }], weakTopics: [{ topic: 'Calvin cycle', percent: 54 }, { topic: 'Processes', percent: 66 }] }
+  if (endpoint === 'GET /analytics') {
+    const percents = attempts.map((a) => Number(a.percent) || 0)
+    return {
+      average: percents.length ? Math.round(percents.reduce((s, n) => s + n, 0) / percents.length) : 0,
+      totalAttempts: attempts.length,
+      quizzesTaken: attempts.length,
+      bestScore: percents.length ? Math.max(...percents) : 0,
+      latestScore: percents.length ? percents[0] : 0,
+      materialsStudied: materials.length,
+      attempts,
+      topicAccuracy: [{ topic: 'Cell structure', percent: 84 }, { topic: 'Light reactions', percent: 71 }, { topic: 'Processes', percent: 66 }, { topic: 'Calvin cycle', percent: 54 }],
+      weakTopics: [{ topic: 'Calvin cycle', percent: 54 }, { topic: 'Processes', percent: 66 }],
+      strongTopics: [{ topic: 'Cell structure', percent: 84 }],
+      materialAccuracy: materials.map((m, idx) => ({ materialId: m.id, title: m.title, percent: idx === 0 ? 74 : 68, attempts: 2 })),
+    }
+  }
   if (endpoint === 'POST /schedule/generate') {
     const start = new Date()
     const days = Array.from({ length: 5 }, (_, index) => {

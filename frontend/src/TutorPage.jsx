@@ -1,13 +1,25 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { motion, useReducedMotion } from 'framer-motion'
+import { BookOpen, HelpCircle, Mic, RotateCcw, Send } from 'lucide-react'
 import {
   askTutor, deleteTutorConversation, getMaterials,
 } from './api.js'
 import { useAuth } from './AuthContext.jsx'
 import { ModeBadge } from './ModeSelector.jsx'
 import { useToast } from './ToastContext.jsx'
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorBanner,
+  Field,
+  PageHeader,
+  Select,
+  Skeleton,
+  TypingDots,
+} from './components/ui/index.js'
 import './tutor.css'
-import './voice.css'
 
 const SUGGESTIONS = [
   'Explain Chapter 3',
@@ -154,114 +166,123 @@ export function TutorPage() {
     try { recognition.start() } catch { setListening(false) }
   }
 
-  if (loadingMaterials) {
-    return (
-      <div className="study-page ruled-page tutor-page">
-        <p className="eyebrow"><span className="eyebrow-rule" />Ask your document</p>
-        <div className="ui-skeleton study-skeleton" role="status"><span /><span /><span /></div>
-      </div>
-    )
-  }
-
-  if (loadError) {
-    return (
-      <div className="study-page ruled-page tutor-page">
-        <div className="ui-error" role="alert"><h3>Could not load materials</h3><p>{loadError}</p></div>
-      </div>
-    )
-  }
+  if (loadingMaterials) return <div className="oc-tutor-page"><Skeleton lines={4} /></div>
+  if (loadError) return <div className="oc-tutor-page"><ErrorBanner title="Could not load materials" message={loadError} /></div>
 
   if (!materials.length) {
     return (
-      <div className="study-page ruled-page tutor-page">
-        <header className="study-page-heading">
-          <div>
-            <p className="eyebrow"><span className="eyebrow-rule" />Document tutor</p>
-            <h1>Ask your document</h1>
-            <p className="study-lede">Get grounded answers with exact citations from your notes.</p>
-          </div>
-        </header>
-        <div className="ui-empty empty-note">
-          <h3>No materials uploaded yet.</h3>
-          <p>Upload a PDF, DOCX, or TXT file first, then ask questions directly against it.</p>
-          <Link className="ui-button ui-button-text text-button" to="/app/materials">Go to materials</Link>
-        </div>
+      <div className="oc-tutor-page">
+        <PageHeader
+          eyebrow="Document tutor"
+          title="Ask your document"
+          description="Get grounded answers with exact citations from your notes."
+        />
+        <EmptyState
+          icon={HelpCircle}
+          title="No materials uploaded yet."
+          description="Upload a PDF, DOCX, or TXT file first, then ask questions directly against it."
+          action={<Link className="oc-btn oc-btn--primary" to="/app/materials">Go to materials</Link>}
+        />
       </div>
     )
   }
 
   return (
-    <div className="study-page ruled-page tutor-page">
-      <header className="study-page-heading">
-        <div>
-          <p className="eyebrow"><span className="eyebrow-rule" />Document tutor</p>
-          <h1>Ask your document</h1>
-          <p className="study-lede">Answers come only from your uploaded material, with clickable source citations.</p>
-        </div>
-      </header>
+    <div className="oc-tutor-page">
+      <PageHeader
+        eyebrow="Document tutor"
+        title="Ask your document"
+        description="Answers come only from your uploaded material, with clickable source citations."
+      />
 
-      <div className="tutor-controls">
-        <label className="ui-field tutor-material-field">
-          Material
-          <select value={materialId} onChange={(event) => handleMaterialChange(event.target.value)} disabled={asking}>
-            {materials.map((item) => (
-              <option key={item.id} value={item.id}>{item.title} ({item.filename})</option>
-            ))}
-          </select>
-        </label>
+      <div className="oc-tutor-toolbar">
+        <Field label="Material">
+          {(props) => (
+            <Select
+              {...props}
+              value={materialId}
+              onChange={(event) => handleMaterialChange(event.target.value)}
+              disabled={asking}
+            >
+              {materials.map((item) => (
+                <option key={item.id} value={item.id}>{item.title} ({item.filename})</option>
+              ))}
+            </Select>
+          )}
+        </Field>
         {turns.length > 0 && (
-          <button type="button" className="ui-button" onClick={clearConversation} disabled={asking}>
+          <Button variant="secondary" onClick={clearConversation} disabled={asking}>
+            <RotateCcw size={15} aria-hidden="true" />
             New conversation
-          </button>
+          </Button>
         )}
       </div>
 
-      <div className="tutor-suggestions" aria-label="Suggested prompts">
+      <div className="oc-suggestions" aria-label="Suggested prompts">
         {SUGGESTIONS.map((chip) => (
-          <button key={chip} type="button" className="tutor-chip" disabled={asking} onClick={() => sendQuestion(chip)}>
+          <button
+            key={chip}
+            type="button"
+            className="oc-suggestion-chip"
+            disabled={asking}
+            onClick={() => sendQuestion(chip)}
+          >
             {chip}
           </button>
         ))}
       </div>
 
-      <section className="tutor-chat" aria-live="polite" aria-label="Tutor conversation">
+      <section className="oc-chat-stream" aria-live="polite" aria-label="Tutor conversation">
         {turns.length === 0 && !asking && (
-          <p className="tutor-empty">
-            Pick a suggestion above or ask a question about this document. Follow-ups remember the last 6 turns.
-          </p>
+          <Card>
+            <p style={{ color: 'var(--text-soft)' }}>
+              Pick a suggestion above or ask a question about this document. Follow-ups remember the last 6 turns.
+            </p>
+          </Card>
         )}
 
         {turns.map((turn) => {
           const activeKind = turn.pageKind || pageKind
           return (
-            <div className="tutor-turn" key={turn.id}>
-              <div className="tutor-message is-user">
+            <motion.div
+              className="oc-chat-turn"
+              key={turn.id}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <div className="oc-msg-user">
                 <p>{turn.question}</p>
               </div>
-              <article className={`tutor-message is-assistant ${turn.grounded ? '' : 'is-ungrounded'}`}>
-                <div className="tutor-message-head">
+
+              <Card
+                as="article"
+                variant={turn.grounded ? 'notebook' : 'default'}
+                className={`oc-msg-assistant ${turn.grounded ? '' : 'is-ungrounded'}`}
+              >
+                <div className="oc-msg-head">
                   <span>Document tutor</span>
                   <ModeBadge mode={turn.mode} />
                 </div>
 
                 {!turn.grounded && (
-                  <div className="tutor-not-found" role="status">
+                  <div className="oc-ungrounded-bar" role="status">
                     <strong>Not found in your document</strong>
-                    <button
-                      type="button"
-                      className="ui-button ui-button-text text-button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       disabled={asking}
                       onClick={() => sendQuestion(turn.question, { allowGeneral: true })}
                     >
                       Allow general knowledge
-                    </button>
+                    </Button>
                   </div>
                 )}
 
-                <p>{turn.answer}</p>
+                <p className="oc-reading-prose">{turn.answer}</p>
 
                 {turn.citations.length > 0 && (
-                  <div className="tutor-citations" aria-label="Source citations">
+                  <div className="oc-citations-row" aria-label="Source citations">
                     {turn.citations.map((citation) => {
                       const key = `${turn.id}:${citation.page}`
                       const isOpen = Boolean(expanded[key])
@@ -269,10 +290,11 @@ export function TutorPage() {
                         <button
                           key={key}
                           type="button"
-                          className={`tutor-citation-chip ${isOpen ? 'is-open' : ''}`}
+                          className={`oc-citation-chip ${isOpen ? 'is-open' : ''}`}
                           aria-expanded={isOpen}
                           onClick={() => toggleCitation(turn.id, citation.page)}
                         >
+                          <BookOpen size={13} aria-hidden="true" />
                           {citationLabel(citation.page, activeKind)}
                         </button>
                       )
@@ -284,7 +306,7 @@ export function TutorPage() {
                   const key = `${turn.id}:${citation.page}`
                   if (!expanded[key]) return null
                   return (
-                    <div className="tutor-snippet" key={`snippet-${key}`}>
+                    <div className="oc-citation-snippet" key={`snippet-${key}`}>
                       <small>{citationLabel(citation.page, activeKind)}</small>
                       <p>{citation.snippet}</p>
                     </div>
@@ -292,33 +314,38 @@ export function TutorPage() {
                 })}
 
                 {turn.quiz?.quizId && (
-                  <div className="tutor-quiz-action">
-                    <button
-                      type="button"
-                      className="ui-button ui-button-primary"
+                  <div style={{ marginTop: 16 }}>
+                    <Button
+                      variant="primary"
+                      size="sm"
                       onClick={() => navigate(`/app/quiz/${encodeURIComponent(turn.quiz.quizId)}`, { state: { quiz: turn.quiz } })}
                     >
                       Open quiz ({turn.quiz.questions?.length || 0} questions)
-                    </button>
+                    </Button>
                   </div>
                 )}
-              </article>
-            </div>
+              </Card>
+            </motion.div>
           )
         })}
 
         {asking && (
-          <div className="tutor-message is-assistant">
-            <div className="tutor-message-head"><span>Searching your document…</span></div>
-            <div className="ui-skeleton study-skeleton" role="status"><span /><span /></div>
-          </div>
+          <Card>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+              <span style={{ fontSize: 'var(--text-14)', fontWeight: 600, color: 'var(--text-soft)' }}>
+                Searching your document
+              </span>
+              <TypingDots />
+            </div>
+            <Skeleton lines={2} />
+          </Card>
         )}
       </section>
 
-      {error && <div className="study-error" role="alert"><span>{error}</span></div>}
+      {error && <ErrorBanner message={error} />}
 
       <form
-        className="tutor-form"
+        className="oc-chat-composer"
         onSubmit={(event) => {
           event.preventDefault()
           sendQuestion(question)
@@ -333,18 +360,20 @@ export function TutorPage() {
           placeholder="Ask about a topic, page 25, Chapter 3, or say “simplify”…"
           onChange={(event) => setQuestion(event.target.value)}
         />
-        <button
-          type="button"
-          className={`ui-button tutor-mic-button ${listening ? 'is-listening' : ''}`}
+        <Button
+          variant={listening ? 'danger' : 'secondary'}
+          size="sm"
           disabled={asking}
           onClick={startMicInput}
           aria-label="Ask using microphone"
         >
+          <Mic size={16} aria-hidden="true" />
           {listening ? 'Listening…' : 'Mic'}
-        </button>
-        <button type="submit" className="ui-button ui-button-primary" disabled={asking || !question.trim()}>
+        </Button>
+        <Button type="submit" variant="primary" disabled={asking || !question.trim()}>
+          <Send size={15} aria-hidden="true" />
           {asking ? 'Asking…' : 'Ask'}
-        </button>
+        </Button>
       </form>
     </div>
   )

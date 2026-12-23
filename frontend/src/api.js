@@ -122,7 +122,7 @@ export const finishOcr = (id) => request('POST', `/materials/${encodeURIComponen
 export const ocrPage = (id, page, image) => { const body = new FormData(); body.append('page', page); body.append('image', image, `page-${page}.jpg`); return request('POST', `/materials/${encodeURIComponent(id)}/ocr-page`, body) }
 export const updateMaterial = (id, data) => request('PATCH', `/materials/${encodeURIComponent(id)}`, data)
 export const deleteMaterial = (id) => request('DELETE', `/materials/${encodeURIComponent(id)}`)
-export const generateSummary = (id, mode) => request('POST', `/materials/${encodeURIComponent(id)}/summary`, mode ? { mode } : undefined)
+export const generateSummary = (id, mode, options = {}) => request('POST', `/materials/${encodeURIComponent(id)}/summary`, { ...(mode ? { mode } : {}), ...(options.force ? { force: true } : {}) })
 export const generateFlashcards = (id, mode) => request('POST', `/materials/${encodeURIComponent(id)}/flashcards`, mode ? { mode } : undefined)
 export const generateQuiz = (data) => request('POST', '/quiz/generate', data)
 export const getQuiz = (id) => request('GET', `/quiz/${encodeURIComponent(id)}`)

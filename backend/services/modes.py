@@ -20,19 +20,22 @@ _MODE_INSTRUCTIONS = {
 
 _SUMMARY_MODE_INSTRUCTIONS = {
     "beginner": (
-        "Write in plain, beginner-friendly language using short sentences. "
+        "Write a fuller, well-structured overview (about 1.5x normal detail) in plain, beginner-friendly language using short sentences. "
         "Define every technical term on first use, include at least one everyday analogy in the summary, "
-        "and walk through one concrete worked example. Make keyPoints simple foundational takeaways."
+        "and walk through one concrete worked example. Make keyPoints 8 to 12 simple foundational takeaways (fewer only if the source is very short), "
+        "plus brief topicExplanations and importantTerms."
     ),
     "exam": (
-        "Write in crisp, point-form, exam-focused style. "
+        "Write a fuller, crisp, exam-focused overview (about 1.5x normal detail). "
         "Prioritize high-yield definitions, formulas or rules, common exam mistakes/traps, and marks-oriented phrasing. "
-        "Make keyPoints read like rapid exam-revision bullets."
+        "Make keyPoints 8 to 12 rapid exam-revision bullets (fewer only if the source is very short), "
+        "plus brief topicExplanations and importantTerms."
     ),
     "deep": (
-        "Write with detailed, analytical, step-by-step reasoning. "
+        "Write a fuller, analytical overview (about 1.5x normal detail) with step-by-step reasoning. "
         "Explain underlying mechanisms, edge cases, exceptions, and connections between concepts. "
-        "Make keyPoints capture nuanced relationships and deeper implications."
+        "Make keyPoints 8 to 12 nuanced takeaways (fewer only if the source is very short), "
+        "plus brief topicExplanations and importantTerms."
     ),
 }
 
