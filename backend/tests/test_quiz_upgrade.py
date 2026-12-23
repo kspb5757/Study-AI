@@ -16,15 +16,17 @@ def _upload_txt(client, token, filename="notes.txt", text=b"Photosynthesis conve
     return res.get_json()
 
 
+def _mock_summary(_material, **_kwargs):
+    return {
+        "title": "Biology Notes",
+        "summary": "Overview of photosynthesis.",
+        "keyPoints": ["Light reactions", "Calvin cycle"],
+        "topics": ["Light Reactions", "Calvin Cycle", "ATP Synthesis"],
+        "glossary": [],
+    }
+
+
 def _mock_quiz_json(system_prompt, user_prompt):
-    if "summary" in system_prompt.lower() or "topics" in user_prompt.lower() and "questions" not in user_prompt.lower():
-        return {
-            "title": "Biology Notes",
-            "overview": "Overview of photosynthesis.",
-            "keyPoints": ["Light reactions", "Calvin cycle"],
-            "topics": ["Light Reactions", "Calvin Cycle", "ATP Synthesis"],
-            "glossary": [],
-        }
     return {
         "title": "Photosynthesis Quiz",
         "questions": [
@@ -54,7 +56,7 @@ def test_quiz_retakes_material_stats_excluded_questions_and_two_account_isolatio
     token_a = user_a["token"]
     token_b = user_b["token"]
 
-    with patch("routes.materials.call_groq_json", side_effect=_mock_quiz_json), \
+    with patch("routes.quiz.create_summary", side_effect=_mock_summary), \
          patch("routes.quiz.call_groq_json", side_effect=_mock_quiz_json) as mock_quiz_ai:
         mat_a = _upload_txt(client, token_a, "alice-bio.txt")
         mat_b = _upload_txt(client, token_b, "bob-bio.txt")
@@ -150,10 +152,10 @@ def test_quiz_retakes_material_stats_excluded_questions_and_two_account_isolatio
 def test_quiz_generate_returns_429_on_ai_rate_limit(client):
     user = register_user(client, name="Sam", email="sam@example.test")
     token = user["token"]
-    with patch("routes.materials.call_groq_json", side_effect=_mock_quiz_json):
-        mat = _upload_txt(client, token, "sam-bio.txt")
+    mat = _upload_txt(client, token, "sam-bio.txt")
 
-    with patch("routes.quiz.call_groq_json", side_effect=AIRateLimitError("Rate limit reached. Try again shortly.")):
+    with patch("routes.quiz.create_summary", side_effect=_mock_summary), \
+         patch("routes.quiz.call_groq_json", side_effect=AIRateLimitError("Rate limit reached. Try again shortly.")):
         res = client.post(
             "/api/quiz/generate",
             json={"materialId": mat["id"], "count": 2, "types": ["mcq"], "mode": "balanced"},

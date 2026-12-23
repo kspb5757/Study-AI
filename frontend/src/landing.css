@@ -4,7 +4,7 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--bg-black);
+  background: transparent;
   color: var(--text);
   overflow-x: clip;
 }
@@ -191,6 +191,17 @@
   touch-action: pan-y;
 }
 
+/* The hero trail sits over the card surface, while card copy is lifted above
+   it so text remains crisp and readable. */
+.sx-hero > .sx-smoke-canvas {
+  z-index: 0;
+}
+
+.sx-preview-card > * {
+  position: relative;
+  z-index: 4;
+}
+
 .sx-hero-grid {
   position: relative;
   z-index: 2;
@@ -357,7 +368,7 @@
   min-height: 310px;
   padding: var(--space-6);
   border-radius: 22px;
-  background: linear-gradient(180deg, rgba(79, 70, 255, 0.14) 0%, #090A14 55%);
+  background: linear-gradient(180deg, rgba(79, 70, 255, 0.12) 0%, rgba(9, 10, 20, 0.72) 55%);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: var(--shadow-card);
   text-decoration: none;
@@ -422,7 +433,7 @@
 }
 
 .sx-benefit-card {
-  background: var(--surface-card);
+  background: rgba(9, 10, 20, 0.72);
   border: 1px solid var(--border);
   border-radius: 20px;
   padding: var(--space-6);
@@ -534,7 +545,7 @@
 }
 
 .sx-faq-item {
-  background: var(--surface-card);
+  background: rgba(9, 10, 20, 0.72);
   border: 1px solid var(--border);
   border-radius: 16px;
   overflow: hidden;

@@ -379,6 +379,54 @@
   background: var(--page);
 }
 
+/* Materials has several compact status/action cells. Keep the complete row
+   inside the workspace instead of allowing its contents to force horizontal
+   clipping on laptop-sized screens. */
+.oc-materials-table .oc-table {
+  table-layout: fixed;
+}
+
+.oc-materials-table .oc-table th:nth-child(1),
+.oc-materials-table .oc-table td:nth-child(1) { width: 22%; }
+.oc-materials-table .oc-table th:nth-child(2),
+.oc-materials-table .oc-table td:nth-child(2) { width: 17%; }
+.oc-materials-table .oc-table th:nth-child(3),
+.oc-materials-table .oc-table td:nth-child(3) { width: 12%; }
+.oc-materials-table .oc-table th:nth-child(4),
+.oc-materials-table .oc-table td:nth-child(4) { width: 25%; }
+.oc-materials-table .oc-table th:nth-child(5),
+.oc-materials-table .oc-table td:nth-child(5) { width: 11%; }
+.oc-materials-table .oc-table th:nth-child(6),
+.oc-materials-table .oc-table td:nth-child(6) { width: 13%; }
+
+.oc-materials-table .oc-table td:nth-child(1),
+.oc-materials-table .oc-table td:nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oc-materials-table .oc-table td:nth-child(4) .oc-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.oc-materials-table .oc-table td:nth-child(4) .oc-badge {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oc-materials-table .oc-table td:nth-child(6) > * {
+  max-width: 100%;
+}
+
+@media (max-width: 1100px) {
+  .oc-materials-table .oc-table {
+    min-width: 760px;
+  }
+}
+
 /* Breadcrumbs & Page Header */
 .oc-breadcrumbs ol {
   display: flex;

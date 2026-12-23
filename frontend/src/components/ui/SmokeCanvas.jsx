@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-export function SmokeCanvas() {
+export function SmokeCanvas({ global = false }) {
   const canvasRef = useRef(null)
 
   useEffect(() => {
@@ -85,7 +85,9 @@ export function SmokeCanvas() {
       if (now - lastFrameAt < 33) return
       lastFrameAt = now
 
-      if (now - lastMoveAt > 700) {
+      const idleTime = now - lastMoveAt
+      const idleFade = idleTime <= 700 ? 1 : Math.max(0, 1 - ((idleTime - 700) / 1800))
+      if (idleFade <= 0) {
         ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight)
         return
       }
@@ -98,8 +100,11 @@ export function SmokeCanvas() {
       const hue = 285 + Math.sin(phase) * 85
 
       ctx.globalCompositeOperation = 'lighter'
-      ctx.strokeStyle = `hsla(${hue.toFixed(1)}, 100%, 50%, 0.025)`
-      ctx.lineWidth = 10
+      const glow = `hsla(${hue.toFixed(1)}, 100%, 55%, ${(0.16 * idleFade).toFixed(4)})`
+      ctx.shadowColor = glow
+      ctx.shadowBlur = 26
+      ctx.strokeStyle = `hsla(${hue.toFixed(1)}, 100%, 55%, ${(0.055 * idleFade).toFixed(4)})`
+      ctx.lineWidth = 12
       ctx.lineCap = 'round'
       ctx.lineJoin = 'round'
 
@@ -138,6 +143,7 @@ export function SmokeCanvas() {
         ctx.lineTo(last.x, last.y)
         ctx.stroke()
       }
+      ctx.shadowBlur = 0
     }
 
     rafId = requestAnimationFrame(render)
@@ -153,7 +159,7 @@ export function SmokeCanvas() {
   return (
     <canvas
       ref={canvasRef}
-      className="sx-smoke-canvas"
+      className={`sx-smoke-canvas${global ? ' sx-smoke-canvas--global' : ''}`}
       aria-hidden="true"
     />
   )

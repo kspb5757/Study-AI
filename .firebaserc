@@ -1,5 +1,8 @@
 {
   "projects": {
-    "default": "study-ai-2c3e2"
-  }
+    "default": "study-ai-2c3e2",
+    "study": "study-ai-2c3e2"
+  },
+  "targets": {},
+  "etags": {}
 }

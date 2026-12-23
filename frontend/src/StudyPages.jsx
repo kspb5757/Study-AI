@@ -104,6 +104,8 @@ function isMaterialReady(status) {
 function MaterialStatusBadge({ status }) {
   const map = {
     completed: { label: 'Completed', variant: 'success', Icon: CheckCircle2 },
+    ready: { label: 'Completed', variant: 'success', Icon: CheckCircle2 },
+    uploaded: { label: 'Completed', variant: 'success', Icon: CheckCircle2 },
     processing: { label: 'Processing', variant: 'warning', Icon: Loader2 },
     paused: { label: 'Paused', variant: 'warning', Icon: Clock },
     partially_failed: { label: 'Partially failed', variant: 'warning', Icon: AlertTriangle },
@@ -113,7 +115,7 @@ function MaterialStatusBadge({ status }) {
   const entry = map[status] || map.completed
   const { Icon } = entry
   return (
-    <Badge variant={entry.variant}>
+    <Badge className="oc-material-status" variant={entry.variant}>
       <Icon size={13} aria-hidden="true" />
       {entry.label}
     </Badge>
@@ -457,7 +459,7 @@ export function MaterialsPage() {
             }
           />
         ) : (
-          <Table>
+          <Table className="oc-materials-table">
             <thead>
               <tr>
                 <th scope="col">Material</th>
@@ -1102,8 +1104,8 @@ export function FlashcardsPage() {
                     className={`oc-picker-item ${isSelected ? 'is-selected' : ''}`}
                     style={{ cursor: 'default', gap: 8 }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
-                      <div>
+                    <div className="oc-material-picker-heading">
+                      <div className="oc-material-picker-copy">
                         <strong>{material.title}</strong>
                         <small style={{ display: 'block' }}>{material.subject || material.title} · {material.filename}</small>
                         <small style={{ display: 'block' }}>{formatDate(material.createdAt)}</small>

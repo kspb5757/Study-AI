@@ -22,6 +22,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { googleSignInConfigured, useAuth } from './AuthContext.jsx'
+import { SmokeCanvas } from './components/ui/SmokeCanvas.jsx'
 import { ModeSelector } from './ModeSelector.jsx'
 import { ToastProvider, useToast } from './ToastContext.jsx'
 import {
@@ -648,9 +649,14 @@ function AmbientLayer() {
   return <AmbientBackground intensity={intensity} />
 }
 
+function GlobalCursorLayer() {
+  return <SmokeCanvas global />
+}
+
 export default function App() {
   return (
     <ToastProvider>
+      <GlobalCursorLayer />
       <AmbientLayer />
       <Suspense fallback={<LoadingScreen message="Loading your page…" />}>
         <Routes>

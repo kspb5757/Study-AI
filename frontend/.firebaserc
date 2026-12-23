@@ -1,0 +1,7 @@
+{
+  "projects": {
+    "firebase deploy --only hosting": "study-ai-987"
+  },
+  "targets": {},
+  "etags": {}
+}
