@@ -115,7 +115,10 @@ def google_login():
         if email_matches:
             user = email_matches[0]
             if user.get("firebaseUid") and user["firebaseUid"] != firebase_uid:
-                return jsonify(error="This email is linked to a different Google account."), 409
+                return jsonify(
+                    error="This email is linked to a different Google account. Sign in with your existing account first, then link this Google account.",
+                    code="GOOGLE_ACCOUNT_CONFLICT",
+                ), 409
             db.update("users", user["id"], {"firebaseUid": firebase_uid, "authProvider": "google"})
             user = db.get("users", user["id"])
         else:
