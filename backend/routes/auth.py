@@ -96,6 +96,8 @@ def google_login():
     email = str(claims.get("email", "")).strip().lower()
     firebase_claims = claims.get("firebase") or {}
     is_google_provider = firebase_claims.get("sign_in_provider") == "google.com"
+    expected_project = current_app.config.get("FIREBASE_PROJECT_ID")
+    token_project = claims.get("aud")
     current_app.logger.info(
         "Google auth claims: email=%s email_verified=%s sign_in_provider=%s project=%s",
         email or "<missing>",
@@ -103,7 +105,9 @@ def google_login():
         firebase_claims.get("sign_in_provider", "<missing>"),
         claims.get("aud", "<missing>"),
     )
-    if not firebase_uid or not email or claims.get("email_verified") is not True or not is_google_provider:
+    if not firebase_uid or not email:
+        return jsonify(error="Google did not provide a verified email address. Check the Google account permissions and try again."), 401
+    if claims.get("email_verified") is not True or not is_google_provider:
         current_app.logger.warning(
             "Google auth rejected: has_uid=%s has_email=%s email_verified=%s sign_in_provider=%s",
             bool(firebase_uid),
@@ -112,6 +116,9 @@ def google_login():
             firebase_claims.get("sign_in_provider", "<missing>"),
         )
         return jsonify(error="Use a Google account with a verified email address."), 401
+    if expected_project and token_project != expected_project:
+        current_app.logger.warning("Google auth rejected: token project=%s expected project=%s", token_project, expected_project)
+        return jsonify(error="Google sign-in is connected to the wrong Firebase project."), 401
 
     db = get_db()
     users = db.query("users", firebaseUid=firebase_uid)

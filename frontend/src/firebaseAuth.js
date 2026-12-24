@@ -19,21 +19,27 @@ function getFirebaseAuth() {
 export async function signInWithGoogle() {
   const auth = getFirebaseAuth()
   const result = await signInWithPopup(auth, new GoogleAuthProvider())
-  const providerData = (result.user.providerData || []).map((provider) => ({
+  await result.user.reload()
+  const user = auth.currentUser || result.user
+  const providerData = (user.providerData || []).map((provider) => ({
     providerId: provider.providerId,
     uid: provider.uid,
     email: provider.email,
   }))
   console.info('[StudyAI Google auth]', {
-    email: result.user.email,
-    emailVerified: result.user.emailVerified,
+    email: user.email,
+    emailVerified: user.emailVerified,
     providerData,
   })
-  if (!result.user.emailVerified) {
+  if (!user.email) {
+    await signOut(auth)
+    throw new Error('Google did not provide an email address. Check the Google account permissions and try again.')
+  }
+  if (!user.emailVerified) {
     await signOut(auth)
     throw new Error('Use a Google account with a verified email address.')
   }
-  return { idToken: await result.user.getIdToken(true) }
+  return { idToken: await user.getIdToken(true) }
 }
 
 export async function signOutGoogle() {

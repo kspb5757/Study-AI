@@ -5,6 +5,7 @@ def google_claims(**overrides):
         "email_verified": True,
         "name": "Student",
         "firebase": {"sign_in_provider": "google.com"},
+        "aud": "study-ai-2c3e2",
     }
     claims.update(overrides)
     return claims
@@ -31,6 +32,17 @@ def test_google_login_rejects_unverified_google_token(client, monkeypatch):
     assert response.get_json()["error"] == "Use a Google account with a verified email address."
 
 
+def test_google_login_rejects_missing_email(client, monkeypatch):
+    claims = google_claims()
+    claims.pop("email")
+    monkeypatch.setattr("routes.auth.verify_firebase_id_token", lambda _token: claims)
+
+    response = client.post("/api/auth/google", json={"idToken": "missing-email-token"})
+
+    assert response.status_code == 401
+    assert "did not provide" in response.get_json()["error"]
+
+
 def test_google_login_rejects_non_google_provider(client, monkeypatch):
     monkeypatch.setattr(
         "routes.auth.verify_firebase_id_token",
@@ -40,6 +52,19 @@ def test_google_login_rejects_non_google_provider(client, monkeypatch):
     response = client.post("/api/auth/google", json={"idToken": "password-token"})
 
     assert response.status_code == 401
+
+
+def test_google_login_rejects_wrong_project(client, app, monkeypatch):
+    app.config["FIREBASE_PROJECT_ID"] = "expected-project"
+    monkeypatch.setattr(
+        "routes.auth.verify_firebase_id_token",
+        lambda _token: google_claims(aud="other-project"),
+    )
+
+    response = client.post("/api/auth/google", json={"idToken": "wrong-project-token"})
+
+    assert response.status_code == 401
+    assert "wrong Firebase project" in response.get_json()["error"]
 
 
 def test_google_login_logs_safe_claim_diagnostics(client, monkeypatch, caplog):
