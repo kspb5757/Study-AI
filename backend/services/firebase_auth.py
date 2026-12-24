@@ -23,6 +23,12 @@ def verify_firebase_id_token(id_token):
     return auth.verify_id_token(id_token, app=_firebase_app())
 
 
+def get_firebase_user(uid):
+    from firebase_admin import auth
+
+    return auth.get_user(uid, app=_firebase_app())
+
+
 def delete_firebase_user(uid):
     from firebase_admin import auth
 
