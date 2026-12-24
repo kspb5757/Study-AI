@@ -93,7 +93,6 @@ async function request(method, path, body) {
 
 export const register = (data) => request('POST', '/auth/register', data)
 export const login = (data) => request('POST', '/auth/login', data)
-export const googleLogin = (data) => request('POST', '/auth/google', data)
 export const getMe = () => request('GET', '/auth/me')
 export const updateMe = (data) => request('PATCH', '/auth/me', data)
 export const deleteMe = () => request('DELETE', '/auth/me')

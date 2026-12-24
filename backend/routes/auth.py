@@ -6,7 +6,6 @@ from flask import Blueprint, current_app, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from services.db import COLLECTIONS, get_db
-from services.firebase_auth import delete_firebase_user, get_firebase_user, verify_firebase_id_token
 from services.modes import DEFAULT_MODE, MODES
 from utils import public_user, utc_now
 
@@ -82,6 +81,7 @@ def login():
 
 @auth_bp.post("/google")
 def google_login():
+    return jsonify(error="Google sign-in has been disabled. Use email and password to sign in."), 410
     body = request.get_json(silent=True) or {}
     id_token = body.get("idToken")
     if not isinstance(id_token, str) or not id_token.strip():
@@ -103,6 +103,12 @@ def google_login():
         current_app.logger.warning("Firebase user lookup failed: %s", type(error).__name__)
         return jsonify(error="Google account could not be verified. Please try again."), 401
     email = str(getattr(firebase_user, "email", "") or "").strip().lower()
+    if not email:
+        for provider in getattr(firebase_user, "provider_data", []) or []:
+            if getattr(provider, "provider_id", "") == "google.com":
+                email = str(getattr(provider, "email", "") or "").strip().lower()
+                if email:
+                    break
     email_verified = bool(getattr(firebase_user, "email_verified", False))
     current_app.logger.info(
         "Google auth claims: email=%s email_verified=%s sign_in_provider=%s project=%s",
@@ -189,12 +195,6 @@ def update_me():
 def delete_me():
     db = get_db()
     user = db.get("users", g.user_id)
-    if user and user.get("firebaseUid"):
-        try:
-            delete_firebase_user(user["firebaseUid"])
-        except Exception as error:
-            current_app.logger.warning("Google account deletion failed: %s", type(error).__name__)
-            return jsonify(error="We could not delete your Google sign-in account. Please try again."), 502
     for collection in COLLECTIONS:
         for document in db.query(collection, userId=g.user_id):
             db.delete(collection, document["id"])

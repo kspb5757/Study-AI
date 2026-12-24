@@ -1,16 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { getMe, googleLogin as googleLoginRequest, login as loginRequest, register as registerRequest, updateMe } from './api.js'
+import { getMe, login as loginRequest, register as registerRequest, updateMe } from './api.js'
 
 const AuthContext = createContext(null)
-export const googleSignInConfigured = Boolean(
-  import.meta.env.VITE_USE_MOCK !== 'true'
-  &&
-  import.meta.env.VITE_FIREBASE_API_KEY
-  && import.meta.env.VITE_FIREBASE_AUTH_DOMAIN
-  && import.meta.env.VITE_FIREBASE_PROJECT_ID
-  && import.meta.env.VITE_FIREBASE_APP_ID,
-)
-
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -48,17 +39,6 @@ export function AuthProvider({ children }) {
     return result.user
   }
 
-  async function loginWithGoogle() {
-    const { signInWithGoogle, signOutGoogle } = await import('./firebaseAuth.js')
-    try {
-      const credentials = await signInWithGoogle()
-      return await authenticate(googleLoginRequest, credentials)
-    } catch (error) {
-      try { await signOutGoogle() } catch { /* retain the original sign-in error */ }
-      throw error
-    }
-  }
-
   async function setLearningMode(mode) {
     const { user: updatedUser } = await updateMe({ learningMode: mode })
     localStorage.setItem('studyai_user', JSON.stringify(updatedUser))
@@ -67,14 +47,13 @@ export function AuthProvider({ children }) {
   }
 
   function logout() {
-    import('./firebaseAuth.js').then(({ signOutGoogle }) => signOutGoogle()).catch(() => {})
     localStorage.removeItem('studyai_token')
     localStorage.removeItem('studyai_user')
     setUser(null)
     setConnectionError('')
   }
 
-  return <AuthContext.Provider value={{ user, learningMode: user?.learningMode || 'beginner', setLearningMode, loading, connectionError, retryConnection, login: (data) => authenticate(loginRequest, data), register: (data) => authenticate(registerRequest, data), loginWithGoogle, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, learningMode: user?.learningMode || 'beginner', setLearningMode, loading, connectionError, retryConnection, login: (data) => authenticate(loginRequest, data), register: (data) => authenticate(registerRequest, data), logout }}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {
