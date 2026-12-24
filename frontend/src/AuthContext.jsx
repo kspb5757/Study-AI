@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { getMe, login as loginRequest, register as registerRequest, updateMe } from './api.js'
+import { getMe, googleLogin as googleLoginRequest, login as loginRequest, register as registerRequest, updateMe } from './api.js'
 
 const AuthContext = createContext(null)
+export const googleSignInConfigured = Boolean(import.meta.env.VITE_FIREBASE_API_KEY && import.meta.env.VITE_FIREBASE_AUTH_DOMAIN && import.meta.env.VITE_FIREBASE_PROJECT_ID && import.meta.env.VITE_FIREBASE_APP_ID)
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -46,6 +47,12 @@ export function AuthProvider({ children }) {
     return updatedUser
   }
 
+  async function loginWithGoogle() {
+    const { signInWithGoogle, signOutGoogle } = await import('./firebaseAuth.js')
+    try { return await authenticate(googleLoginRequest, await signInWithGoogle()) }
+    catch (error) { try { await signOutGoogle() } catch {} throw error }
+  }
+
   function logout() {
     localStorage.removeItem('studyai_token')
     localStorage.removeItem('studyai_user')
@@ -53,7 +60,7 @@ export function AuthProvider({ children }) {
     setConnectionError('')
   }
 
-  return <AuthContext.Provider value={{ user, learningMode: user?.learningMode || 'beginner', setLearningMode, loading, connectionError, retryConnection, login: (data) => authenticate(loginRequest, data), register: (data) => authenticate(registerRequest, data), logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={{ user, learningMode: user?.learningMode || 'beginner', setLearningMode, loading, connectionError, retryConnection, login: (data) => authenticate(loginRequest, data), register: (data) => authenticate(registerRequest, data), loginWithGoogle, logout }}>{children}</AuthContext.Provider>
 }
 
 export function useAuth() {

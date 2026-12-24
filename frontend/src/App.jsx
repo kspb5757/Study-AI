@@ -21,7 +21,7 @@ import {
   Settings,
   Sparkles,
 } from 'lucide-react'
-import { useAuth } from './AuthContext.jsx'
+import { googleSignInConfigured, useAuth } from './AuthContext.jsx'
 import { SmokeCanvas } from './components/ui/SmokeCanvas.jsx'
 import { ModeSelector } from './ModeSelector.jsx'
 import { ToastProvider, useToast } from './ToastContext.jsx'
@@ -80,7 +80,7 @@ function ProtectedRoute() {
 
 function AuthPage({ mode }) {
   const isRegister = mode === 'register'
-  const { login, register, connectionError, retryConnection } = useAuth()
+  const { login, register, loginWithGoogle, connectionError, retryConnection } = useAuth()
   const showToast = useToast()
   const navigate = useNavigate()
   const location = useLocation()
@@ -111,6 +111,13 @@ function AuthPage({ mode }) {
     } finally {
       setBusy(false)
     }
+  }
+
+  async function submitGoogle() {
+    setBusy(true); setError(''); setSucceeded(false)
+    try { await loginWithGoogle(); setSucceeded(true); navigate(location.state?.from?.pathname || '/app/dashboard', { replace: true }) }
+    catch (requestError) { setError(requestError.message || 'Google sign-in could not be completed. Please try again.'); showToast(requestError.message || 'Google sign-in could not be completed. Please try again.') }
+    finally { setBusy(false) }
   }
 
   return (
@@ -287,7 +294,7 @@ function AuthPage({ mode }) {
                     )}
                   </Button>
 
-                  {false && (
+                  {googleSignInConfigured && (
                     <>
                       <div className="oc-auth-divider" aria-hidden="true">
                         <span>or</span>

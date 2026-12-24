@@ -6,6 +6,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from services.db import COLLECTIONS, get_db
+from services.firebase_auth import get_firebase_user, verify_firebase_id_token
 from services.modes import DEFAULT_MODE, MODES
 from utils import public_user, utc_now
 
@@ -81,7 +82,6 @@ def login():
 
 @auth_bp.post("/google")
 def google_login():
-    return jsonify(error="Google sign-in has been disabled. Use email and password to sign in."), 410
     body = request.get_json(silent=True) or {}
     id_token = body.get("idToken")
     if not isinstance(id_token, str) or not id_token.strip():
