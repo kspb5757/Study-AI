@@ -24,6 +24,9 @@ def verify_firebase_id_token(id_token):
 
 
 def get_firebase_user(uid):
+    """Return the server-side Firebase user record for a verified UID."""
+    if not isinstance(uid, str) or not uid.strip():
+        raise ValueError("A Firebase UID is required.")
     from firebase_admin import auth
 
     return auth.get_user(uid, app=_firebase_app())

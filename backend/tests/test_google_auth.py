@@ -88,3 +88,13 @@ def test_google_login_logs_safe_claim_diagnostics(client, monkeypatch, caplog):
     assert "email_verified=True" in caplog.text
     assert "sign_in_provider=google.com" in caplog.text
     assert "valid-token" not in caplog.text
+
+
+def test_google_login_handles_firebase_user_lookup_failure(client, monkeypatch):
+    monkeypatch.setattr("routes.auth.verify_firebase_id_token", lambda _token: google_claims())
+    monkeypatch.setattr("routes.auth.get_firebase_user", lambda _uid: (_ for _ in ()).throw(RuntimeError("lookup failed")))
+
+    response = client.post("/api/auth/google", json={"idToken": "valid-token"})
+
+    assert response.status_code == 401
+    assert "could not be verified" in response.get_json()["error"]
