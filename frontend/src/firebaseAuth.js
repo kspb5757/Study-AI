@@ -19,6 +19,10 @@ function getFirebaseAuth() {
 export async function signInWithGoogle() {
   const auth = getFirebaseAuth()
   const result = await signInWithPopup(auth, new GoogleAuthProvider())
+  if (!result.user.emailVerified) {
+    await signOut(auth)
+    throw new Error('Use a Google account with a verified email address.')
+  }
   return { idToken: await result.user.getIdToken() }
 }
 

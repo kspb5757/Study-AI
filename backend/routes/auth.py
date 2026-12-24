@@ -96,7 +96,7 @@ def google_login():
     email = str(claims.get("email", "")).strip().lower()
     firebase_claims = claims.get("firebase") or {}
     is_google_provider = firebase_claims.get("sign_in_provider") == "google.com"
-    if not firebase_uid or not email or (claims.get("email_verified") is not True and not is_google_provider):
+    if not firebase_uid or not email or claims.get("email_verified") is not True or not is_google_provider:
         return jsonify(error="Use a Google account with a verified email address."), 401
 
     db = get_db()
