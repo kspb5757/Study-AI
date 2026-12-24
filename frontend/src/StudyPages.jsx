@@ -916,30 +916,36 @@ export function MaterialDetailPage() {
                     </Button>
                   </div>
                 </div>
-                <p className="oc-reading-prose">{summary.summary}</p>
+                <section aria-labelledby="summary-overview">
+                  <h3 id="summary-overview" style={{ fontSize: 'var(--text-20)', marginBottom: 8 }}>Overview</h3>
+                  <p className="oc-reading-prose">{summary.summary}</p>
+                </section>
                 {summary.keyPoints?.length > 0 && (
-                  <ul className="oc-key-points">
-                    {summary.keyPoints.map((point, index) => (
-                      <li key={`${index}-${point}`}>
-                        <mark className="oc-highlight">{point}</mark>
-                      </li>
-                    ))}
-                  </ul>
+                  <section aria-labelledby="summary-key-points" style={{ marginTop: 20 }}>
+                    <h3 id="summary-key-points" style={{ fontSize: 'var(--text-20)', marginBottom: 10 }}>Key points</h3>
+                    <ul className="oc-key-points">
+                      {summary.keyPoints.map((point, index) => (
+                        <li key={`${index}-${point}`}>
+                          <mark className="oc-highlight">{point}</mark>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
                 )}
                 {summary.topicExplanations?.length > 0 && (
-                  <div style={{ marginTop: 20, display: 'grid', gap: 12 }}>
-                    <h3 style={{ fontSize: 'var(--text-20)' }}>Topic breakdown</h3>
+                  <section aria-labelledby="summary-topics-breakdown" style={{ marginTop: 20, display: 'grid', gap: 12 }}>
+                    <h3 id="summary-topics-breakdown" style={{ fontSize: 'var(--text-20)' }}>Topic breakdown</h3>
                     {summary.topicExplanations.map((item) => (
                       <div key={item.topic} style={{ padding: '10px 14px', background: 'var(--page)', borderRadius: 'var(--radius-control)', border: '1px solid var(--border)' }}>
                         <strong style={{ color: 'var(--text)' }}>{item.topic}</strong>
                         <p className="oc-reading-prose" style={{ marginTop: 4 }}>{item.explanation}</p>
                       </div>
                     ))}
-                  </div>
+                  </section>
                 )}
                 {summary.importantTerms?.length > 0 && (
-                  <div style={{ marginTop: 20 }}>
-                    <h3 style={{ fontSize: 'var(--text-20)', marginBottom: 10 }}>Important terms</h3>
+                  <section aria-labelledby="summary-important-terms" style={{ marginTop: 20 }}>
+                    <h3 id="summary-important-terms" style={{ fontSize: 'var(--text-20)', marginBottom: 10 }}>Important terms</h3>
                     <dl style={{ margin: 0, display: 'grid', gap: 8 }}>
                       {summary.importantTerms.map((item) => (
                         <div key={item.term} style={{ fontSize: 'var(--text-14)' }}>
@@ -948,12 +954,12 @@ export function MaterialDetailPage() {
                         </div>
                       ))}
                     </dl>
-                  </div>
+                  </section>
                 )}
-                <div className="oc-summary-topics">
-                  <strong>Topics:</strong>
+                <section className="oc-summary-topics" aria-labelledby="summary-topics">
+                  <strong id="summary-topics">Topics:</strong>
                   <span>{summary.topics?.join(', ') || 'No topics listed'}</span>
-                </div>
+                </section>
                 <p style={{ marginTop: 12, fontSize: 13, color: 'var(--text-soft)' }}>
                   AI-generated. Check against your source before relying on it.
                 </p>
