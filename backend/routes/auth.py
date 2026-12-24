@@ -96,7 +96,21 @@ def google_login():
     email = str(claims.get("email", "")).strip().lower()
     firebase_claims = claims.get("firebase") or {}
     is_google_provider = firebase_claims.get("sign_in_provider") == "google.com"
+    current_app.logger.info(
+        "Google auth claims: email=%s email_verified=%s sign_in_provider=%s project=%s",
+        email or "<missing>",
+        claims.get("email_verified"),
+        firebase_claims.get("sign_in_provider", "<missing>"),
+        claims.get("aud", "<missing>"),
+    )
     if not firebase_uid or not email or claims.get("email_verified") is not True or not is_google_provider:
+        current_app.logger.warning(
+            "Google auth rejected: has_uid=%s has_email=%s email_verified=%s sign_in_provider=%s",
+            bool(firebase_uid),
+            bool(email),
+            claims.get("email_verified"),
+            firebase_claims.get("sign_in_provider", "<missing>"),
+        )
         return jsonify(error="Use a Google account with a verified email address."), 401
 
     db = get_db()
