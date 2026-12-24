@@ -6,7 +6,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from services.db import COLLECTIONS, get_db
-from services.firebase_auth import delete_firebase_user, verify_firebase_id_token
+from services.firebase_auth import delete_firebase_user, get_firebase_user, verify_firebase_id_token
 from services.modes import DEFAULT_MODE, MODES
 from utils import public_user, utc_now
 
@@ -93,11 +93,17 @@ def google_login():
         return jsonify(error="Google sign-in could not be verified. Please try again."), 401
 
     firebase_uid = claims.get("uid")
-    email = str(claims.get("email", "")).strip().lower()
     firebase_claims = claims.get("firebase") or {}
     is_google_provider = firebase_claims.get("sign_in_provider") == "google.com"
     expected_project = current_app.config.get("FIREBASE_PROJECT_ID")
     token_project = claims.get("aud")
+    try:
+        firebase_user = get_firebase_user(firebase_uid) if firebase_uid else None
+    except Exception as error:
+        current_app.logger.warning("Firebase user lookup failed: %s", type(error).__name__)
+        return jsonify(error="Google account could not be verified. Please try again."), 401
+    email = str(getattr(firebase_user, "email", "") or "").strip().lower()
+    email_verified = bool(getattr(firebase_user, "email_verified", False))
     current_app.logger.info(
         "Google auth claims: email=%s email_verified=%s sign_in_provider=%s project=%s",
         email or "<missing>",
@@ -107,12 +113,12 @@ def google_login():
     )
     if not firebase_uid or not email:
         return jsonify(error="Google did not provide a verified email address. Check the Google account permissions and try again."), 401
-    if claims.get("email_verified") is not True or not is_google_provider:
+    if not email_verified or not is_google_provider:
         current_app.logger.warning(
             "Google auth rejected: has_uid=%s has_email=%s email_verified=%s sign_in_provider=%s",
             bool(firebase_uid),
             bool(email),
-            claims.get("email_verified"),
+            email_verified,
             firebase_claims.get("sign_in_provider", "<missing>"),
         )
         return jsonify(error="Use a Google account with a verified email address."), 401

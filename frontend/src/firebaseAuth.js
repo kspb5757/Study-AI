@@ -18,7 +18,9 @@ function getFirebaseAuth() {
 
 export async function signInWithGoogle() {
   const auth = getFirebaseAuth()
-  const result = await signInWithPopup(auth, new GoogleAuthProvider())
+  const provider = new GoogleAuthProvider()
+  provider.addScope('https://www.googleapis.com/auth/userinfo.email')
+  const result = await signInWithPopup(auth, provider)
   await result.user.reload()
   const user = auth.currentUser || result.user
   const providerData = (user.providerData || []).map((provider) => ({

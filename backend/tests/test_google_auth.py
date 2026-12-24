@@ -11,8 +11,13 @@ def google_claims(**overrides):
     return claims
 
 
+def firebase_user(email="student@example.com", verified=True):
+    return type("FirebaseUser", (), {"email": email, "email_verified": verified})()
+
+
 def test_google_login_accepts_verified_google_token(client, monkeypatch):
     monkeypatch.setattr("routes.auth.verify_firebase_id_token", lambda _token: google_claims())
+    monkeypatch.setattr("routes.auth.get_firebase_user", lambda _uid: firebase_user())
 
     response = client.post("/api/auth/google", json={"idToken": "valid-token"})
 
@@ -25,6 +30,7 @@ def test_google_login_rejects_unverified_google_token(client, monkeypatch):
         "routes.auth.verify_firebase_id_token",
         lambda _token: google_claims(email_verified=False),
     )
+    monkeypatch.setattr("routes.auth.get_firebase_user", lambda _uid: firebase_user(verified=False))
 
     response = client.post("/api/auth/google", json={"idToken": "unverified-token"})
 
@@ -36,6 +42,7 @@ def test_google_login_rejects_missing_email(client, monkeypatch):
     claims = google_claims()
     claims.pop("email")
     monkeypatch.setattr("routes.auth.verify_firebase_id_token", lambda _token: claims)
+    monkeypatch.setattr("routes.auth.get_firebase_user", lambda _uid: firebase_user(email="", verified=False))
 
     response = client.post("/api/auth/google", json={"idToken": "missing-email-token"})
 
@@ -48,6 +55,7 @@ def test_google_login_rejects_non_google_provider(client, monkeypatch):
         "routes.auth.verify_firebase_id_token",
         lambda _token: google_claims(firebase={"sign_in_provider": "password"}),
     )
+    monkeypatch.setattr("routes.auth.get_firebase_user", lambda _uid: firebase_user())
 
     response = client.post("/api/auth/google", json={"idToken": "password-token"})
 
@@ -60,6 +68,7 @@ def test_google_login_rejects_wrong_project(client, app, monkeypatch):
         "routes.auth.verify_firebase_id_token",
         lambda _token: google_claims(aud="other-project"),
     )
+    monkeypatch.setattr("routes.auth.get_firebase_user", lambda _uid: firebase_user())
 
     response = client.post("/api/auth/google", json={"idToken": "wrong-project-token"})
 
@@ -69,6 +78,7 @@ def test_google_login_rejects_wrong_project(client, app, monkeypatch):
 
 def test_google_login_logs_safe_claim_diagnostics(client, monkeypatch, caplog):
     monkeypatch.setattr("routes.auth.verify_firebase_id_token", lambda _token: google_claims())
+    monkeypatch.setattr("routes.auth.get_firebase_user", lambda _uid: firebase_user())
 
     with caplog.at_level("INFO"):
         response = client.post("/api/auth/google", json={"idToken": "valid-token"})
